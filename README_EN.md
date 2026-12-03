@@ -25,7 +25,7 @@ A high-performance, responsive 3D bin packing visualization system built using T
 
 ### 3. Dual-Mode Interactive 3D Workspace
 * **Auto Mode**: Renders the computed layout automatically and provides a step-by-step playback controller (Timeline Slider).
-* **Manual Mode**: Drag-and-drop items manually using standard 3D Transform Controls (Gizmos). Features auto snap-to-grid (1cm), gravity drop helper, and real-time collision detection (highlighting overlapping boxes in red).
+* **Manual Mode**: The quantity beside the insertion button sets the current batch size; clicking again adds another batch of that size. New items use floor gaps before supported stacking positions. Partial batches report the inserted count, and large batches can be cancelled while keeping inserted items. Double-click to select an item and move it with 3D handles; 1cm grid snapping, gravity drop, and collision/boundary warnings are available.
 
 ### 4. Workbench & Accessibility
 * Follows the system theme by default and updates live. Choose Light, Dark, or System from the theme selector; the choice survives reloads.

@@ -866,6 +866,57 @@ class Packer {
         return wallContact + (total - wallContact) / 2;
     }
 
+    // Search floor gaps before supported upper levels, leaving existing items untouched.
+    static findManualPlacement(item, placed, binW, binH, binD) {
+        const rotations = [...Packer.getUniqueOrientations(item)].sort((a, b) =>
+            (b.rotationType === item.rotationType) - (a.rotationType === item.rotationType))
+            .map(rotation => ({ ...rotation, active: new Set(), bottom: 0, top: 0 }));
+        const levels = [...new Set([0, ...placed.map(p => p.y + p.rh)])].sort((a, b) => a - b);
+        const byBottom = [...placed].sort((a, b) => a.y - b.y);
+        const byTop = [...placed].sort((a, b) => (a.y + a.rh) - (b.y + b.rh));
+        const supportIndex = Packer.createSupportIndex();
+        placed.forEach(p => supportIndex.add(p));
+        for (const y of levels) {
+            for (const rotation of rotations) {
+                const { rw, rh, rd, rotationType, active } = rotation;
+                if (y < 0 || y + rh > binH + EPS_OVERLAP || rw > binW + EPS_OVERLAP || rd > binD + EPS_OVERLAP) continue;
+                // Sweep vertical events instead of rescanning every item at every level.
+                while (rotation.bottom < byBottom.length && byBottom[rotation.bottom].y < y + rh - EPS_OVERLAP) active.add(byBottom[rotation.bottom++]);
+                while (rotation.top < byTop.length && byTop[rotation.top].y + byTop[rotation.top].rh <= y + EPS_OVERLAP) active.delete(byTop[rotation.top++]);
+                const blockers = [...active];
+                const supports = y === 0 ? [] : supportIndex.get(y);
+                if (y > 0 && !supports.length) continue;
+                const xs = [...new Set([0, binW - rw, ...blockers.map(p => p.x + p.rw),
+                    ...supports.flatMap(p => [p.x, p.x + p.rw - rw])])].sort((a, b) => a - b);
+                for (const x of xs) {
+                    if (x < 0 || x + rw > binW + EPS_OVERLAP) continue;
+                    const intervals = blockers.filter(p => p.x < x + rw - EPS_OVERLAP && p.x + p.rw > x + EPS_OVERLAP)
+                        .map(p => [Math.max(0, p.z), Math.min(binD, p.z + p.rd)]).sort((a, b) => a[0] - b[0]);
+                    const gaps = [];
+                    let cursor = 0;
+                    for (const [start, end] of intervals) {
+                        if (start > cursor) gaps.push([cursor, start]);
+                        cursor = Math.max(cursor, end);
+                    }
+                    if (cursor < binD) gaps.push([cursor, binD]);
+                    for (const [start, end] of gaps) {
+                        const zs = y === 0 ? [start] : [...new Set([start, ...supports.flatMap(p => [p.z, p.z + p.rd - rd])])];
+                        for (const z of zs) {
+                            if (z < start || z + rd > end + EPS_OVERLAP) continue;
+                            const supportedArea = supports.reduce((area, p) => area +
+                                Math.max(0, Math.min(x + rw, p.x + p.rw) - Math.max(x, p.x)) *
+                                Math.max(0, Math.min(z + rd, p.z + p.rd) - Math.max(z, p.z)), 0);
+                            if (y === 0 || supportedArea / (rw * rd) >= DEFAULT_SUPPORT_RATIO - EPS_OVERLAP) {
+                                return { x, y, z, rotationType };
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     // 静态辅助方法：执行重力落底
     // 给定物品在 X-Z 平面的位置与尺寸，计算其在 Y 轴能下落到的最低合法位置
     static getGravityDropY(candidate, placedItems, binH, options = {}) {

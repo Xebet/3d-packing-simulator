@@ -495,14 +495,24 @@ function renderInventoryUI() {
             <div class="inventory-actions">
                 <div class="item-qty-selector">
                     <button type="button" class="qty-btn dec-btn" data-index="${index}" aria-label="减少 ${name} 数量">−</button>
-                    <input type="number" class="qty-input" data-index="${index}" value="${item.qty}" min="0" max="${MAX_INVENTORY_QTY}" step="1" inputmode="numeric" aria-label="${name} 数量">
+                    <input type="number" class="qty-input" data-index="${index}" value="${item.qty}" min="0" max="${MAX_INVENTORY_QTY}" step="1" inputmode="numeric" aria-label="${activeMode === 'manual' ? '本次放入 ' : ''}${name} 数量">
                     <button type="button" class="qty-btn inc-btn" data-index="${index}" aria-label="增加 ${name} 数量">+</button>
                 </div>
-                ${activeMode === 'manual' ? `<button type="button" class="btn btn-secondary place-one-btn" data-index="${index}">放入1件</button>` : ''}
+                ${activeMode === 'manual' ? `<button type="button" class="btn btn-secondary place-one-btn" data-index="${index}" ${item.qty === 0 ? 'disabled' : ''}>放入${item.qty}件</button>` : ''}
                 <button type="button" class="delete-item-btn" data-index="${index}" aria-label="删除产品 ${name}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></button>
             </div>`;
         list.appendChild(row);
     });
+}
+
+function syncPlaceButton(input) {
+    const button = input.closest('.inventory-actions').querySelector('.place-one-btn');
+    if (!button) return;
+    const qty = input.validity.valid ? Number(input.value) : 0;
+    const label = `放入${qty}件`;
+    // Replacing the pressed text node during input blur can swallow the click.
+    if (button.textContent !== label) button.textContent = label;
+    button.disabled = qty <= 0;
 }
 
 function updateInventoryQuantity(index, value) {
@@ -515,7 +525,11 @@ function updateInventoryQuantity(index, value) {
         inventory[index].qty = original;
         showWarningModal('warning', '数量未更新', error.message);
     }
-    renderInventoryUI();
+    // Keep the row in place so blurring the input does not remove the clicked button.
+    const input = document.querySelector(`.qty-input[data-index="${index}"]`);
+    input.value = inventory[index].qty;
+    syncPlaceButton(input);
+    document.getElementById('inventory-summary').textContent = inventory.length + ' 种 / ' + inventory.reduce((sum, item) => sum + item.qty, 0) + ' 件';
     updateStats();
 }
 document.getElementById('inventory-items').addEventListener('click', event => {
@@ -539,6 +553,9 @@ document.getElementById('inventory-items').addEventListener('click', event => {
 });
 document.getElementById('inventory-items').addEventListener('change', event => {
     if (event.target.matches('.qty-input')) updateInventoryQuantity(Number(event.target.dataset.index), event.target.value);
+});
+document.getElementById('inventory-items').addEventListener('input', event => {
+    if (event.target.matches('.qty-input')) syncPlaceButton(event.target);
 });
 
 // 添加新产品到库存清单
@@ -976,20 +993,20 @@ document.getElementById('anim-timeline').addEventListener('input', (e) => {
 // ==========================================
 // 7. 手动装载模式核心控制逻辑
 // ==========================================
-function manuallyPlaceItem(invItem) {
-    if (placedItems.length >= MAX_INVENTORY_QTY) {
-        showWarningModal('warning', '已达到数量上限', '容器最多编辑 1000 件物品，请先移出部分物品。'); return;
+async function manuallyPlaceItem(invItem) {
+    if (packingController || activeMode !== 'manual') return;
+    let quantity;
+    try { quantity = Cargo.number(invItem.qty, 0, MAX_INVENTORY_QTY, true); }
+    catch (error) { showWarningModal('warning', '放入数量无效', error.message); return; }
+    if (quantity === 0) return;
+    if (placedItems.length + quantity > MAX_INVENTORY_QTY) {
+        showWarningModal('warning', '超出数量上限', `本次请求放入 ${quantity} 件，当前最多还可放入 ${MAX_INVENTORY_QTY - placedItems.length} 件。`); return;
     }
     const { l: binL, w: binW, h: binH } = lastBinDimensions;
-
-    const id = `manual_${crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`}`;
-    // 实例化一个未放置在任何角点的 Item
-    const item = new Item(id, invItem.name, invItem.w, invItem.h, invItem.l, invItem.color, invItem.weight);
-
-    const fittingRotation = Packer.getUniqueOrientations(item).find(rotation =>
+    const prototype = new Item('manual-preview', invItem.name, invItem.w, invItem.h, invItem.l, invItem.color, invItem.weight);
+    if (!Packer.getUniqueOrientations(prototype).some(rotation =>
         rotation.rw <= binW && rotation.rh <= binH && rotation.rd <= binL
-    );
-    if (!fittingRotation) {
+    )) {
         showWarningModal(
             'error',
             '产品尺寸超出容器',
@@ -998,32 +1015,57 @@ function manuallyPlaceItem(invItem) {
         );
         return;
     }
-    item.setRotation(fittingRotation.rotationType);
-    
-    // 给定一个安全的初始掉落点 (x=0, z=0)，利用重力模拟找到合适的高点落位
-    item.x = 0;
-    item.z = 0;
-    
-    const landingY = Packer.getGravityDropY(item, placedItems, binH);
-    if (landingY === null) {
-        showWarningModal('warning', '当前落点空间不足', '请先移动原点附近的物品，再放入新盒子。');
-        return;
+    const controller = new AbortController();
+    packingController = controller;
+    document.querySelectorAll('.place-one-btn').forEach(button => { button.disabled = true; });
+    setWorkspaceStatus(`正在放入 ${quantity} 件 ${invItem.name}`);
+    document.getElementById('loading-description').textContent = `正在放入 0 / ${quantity} 件`;
+    document.getElementById('loading-progress').style.transform = 'scaleX(0)';
+    document.querySelector('.loading-track').setAttribute('aria-valuenow', '0');
+    const loadingTimer = setTimeout(() => {
+        if (!controller.signal.aborted) openOverlay('loading-modal');
+    }, 300);
+    let added = 0, lastItem, lastYield = performance.now();
+    try {
+        while (added < quantity && placedItems.length < MAX_INVENTORY_QTY && !controller.signal.aborted) {
+            const id = `manual_${crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`}`;
+            const item = new Item(id, invItem.name, invItem.w, invItem.h, invItem.l, invItem.color, invItem.weight);
+            const position = Packer.findManualPlacement(item, placedItems, binW, binH, binL);
+            if (!position) break;
+            item.setRotation(position.rotationType);
+            Object.assign(item, position);
+            const mesh = createBoxMesh(item);
+            scene.add(mesh);
+            placedItems.push(item);
+            renderedItemMeshes.set(item.id, mesh);
+            lastItem = item;
+            added++;
+            if (performance.now() - lastYield >= 16) {
+                document.getElementById('loading-description').textContent = `正在放入 ${added} / ${quantity} 件`;
+                document.getElementById('loading-progress').style.transform = `scaleX(${added / quantity})`;
+                document.querySelector('.loading-track').setAttribute('aria-valuenow', String(Math.round(added / quantity * 100)));
+                await new Promise(resolve => setTimeout(resolve, 0));
+                lastYield = performance.now();
+            }
+        }
+        closeOverlay('loading-modal');
+        if (activeMode === 'manual') {
+            if (lastItem) selectPlacedItemById(lastItem.id);
+            setWorkspaceStatus(`${controller.signal.aborted ? '已取消，' : ''}本次已放入 ${added} / ${quantity} 件 ${invItem.name}`);
+            if (!controller.signal.aborted && added < quantity) showWarningModal('warning', '部分物品未能放入',
+                `本次已放入 ${added} / ${quantity} 件，剩余 ${quantity - added} 件未找到满足边界、碰撞与支撑要求的位置。`,
+                '已放入的物品和原有布局已保留；可调整数量、位置或容器尺寸后继续。');
+        }
+    } catch (error) {
+        closeOverlay('loading-modal');
+        showWarningModal('error', '批量放入未完成', error.message, `已放入 ${added} 件，原有物品已保留。`);
+    } finally {
+        clearTimeout(loadingTimer);
+        if (packingController === controller) packingController = null;
+        closeOverlay('loading-modal');
+        document.querySelectorAll('.qty-input').forEach(syncPlaceButton);
+        updateStats();
     }
-    
-    item.y = landingY;
-    placedItems.push(item);
-
-    // 渲染 3D 网格
-    const mesh = createBoxMesh(item);
-    scene.add(mesh);
-    renderedItemMeshes.set(item.id, mesh);
-
-    // 选中新放置 of 盒子
-    selectPlacedItemById(item.id);
-    
-    // 更新清单和利用率统计
-    renderPlacedItemsListUI();
-    updateStats();
 }
 
 // 选中某个盒子
@@ -1607,7 +1649,7 @@ function switchMode(mode) {
         tabManual.setAttribute('aria-selected', 'true');
         autoPanel.style.display = 'none';
         manualPanel.style.display = 'block';
-        qtyField.style.display = 'none'; // 手动装载时，侧边栏直接点击“放入1件”
+        qtyField.style.display = 'none'; // 手动装载数量由清单中的本次放入数量控制。
         
         placedItems.forEach(item => { const mesh = createBoxMesh(item); scene.add(mesh); renderedItemMeshes.set(item.id, mesh); });
         selectPlacedItemById(null);

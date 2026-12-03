@@ -120,10 +120,17 @@ async function main() {
         console.log('PASS alternate layouts differ and the best solution can be restored');
 
         await page.click('#tab-manual');
+        await page.evaluate(() => { window.originalManualQty = inventory[0].qty; inventory[0].qty = 1; renderInventoryUI(); });
         await page.$eval('.place-one-btn', el => el.click());
         await page.$eval('.place-one-btn', el => el.click());
         assert.equal(await page.evaluate(() => placedItems.length), 2);
         await page.evaluate(() => {
+            inventory[0].qty = window.originalManualQty;
+            renderInventoryUI();
+            // Deliberately stack the second box to test removal of its support.
+            const [bottom, top] = placedItems;
+            top.x = bottom.x; top.z = bottom.z; top.y = bottom.y + bottom.rh;
+            updateMeshPosition(renderedItemMeshes.get(top.id), top);
             selectPlacedItemById(placedItems[0].id);
             document.getElementById('btn-delete-placed').click();
         });
@@ -272,6 +279,8 @@ async function main() {
         assert.equal(await noWebGL.$eval('main', el => el.inert), true);
         console.log('PASS WebGL/storage failures leave an explanatory, usable interface');
         await noWebGL.close();
+
+        await require('./helpers/manual-issues.cjs')(browser, url);
 
         const suite = await browser.newPage();
         await suite.goto(pathToFileURL(path.resolve(__dirname, '../test_suite.html')).href, { waitUntil: 'load', timeout: 60000 });
