@@ -7,8 +7,8 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src blob:; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
     <meta name="theme-color" content="#eef2f7">
-    <script src="./theme.js"></script>
-    <link rel="stylesheet" href="./style.css">
+    <script src="./theme.js?v=3.1"></script>
+    <link rel="stylesheet" href="./style.css?v=3.1">
     <meta name="description" content="免费离线 3D 智能装箱模拟器，支持多单位切换、多核并行计算、自动/手动三维翻转排布、Three.js 实时渲染与稳定性校验。">
     <meta name="keywords" content="3D装箱,bin packing,装箱模拟器,packing simulator,Three.js,Web Workers">
     <meta property="og:title" content="3D 智能装箱模拟器 & 交互式排布系统">
@@ -38,26 +38,37 @@
             <h1>3D 智能装箱模拟器</h1>
         </div>
         <div class="header-actions">
-            <div class="unit-selectors">
-                <select id="length-unit-select" class="select-control" aria-label="长度单位">
-                    <option value="cm">cm (厘米)</option>
-                    <option value="mm">mm (毫米)</option>
-                    <option value="m">m (米)</option>
-                    <option value="in">in (英寸)</option>
-                    <option value="ft">ft (英尺)</option>
-                </select>
-                <select id="weight-unit-select" class="select-control" aria-label="重量单位">
-                    <option value="kg">kg (千克)</option>
-                    <option value="g">g (克)</option>
-                    <option value="lb">lb (磅)</option>
-                    <option value="oz">oz (盎司)</option>
+            <div class="header-capsule" role="group" aria-label="计量单位设置">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 6H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1z"></path><path d="M6 6v4M10 6v3M14 6v4M18 6v3"></path></svg>
+                <span class="capsule-field">
+                    <span class="capsule-label">尺寸</span>
+                    <select id="length-unit-select" class="capsule-select" aria-label="长度单位">
+                        <option value="cm">cm</option>
+                        <option value="mm">mm</option>
+                        <option value="m">m</option>
+                        <option value="in">in</option>
+                        <option value="ft">ft</option>
+                    </select>
+                </span>
+                <span class="capsule-divider" aria-hidden="true"></span>
+                <span class="capsule-field">
+                    <span class="capsule-label">重量</span>
+                    <select id="weight-unit-select" class="capsule-select" aria-label="重量单位">
+                        <option value="kg">kg</option>
+                        <option value="g">g</option>
+                        <option value="lb">lb</option>
+                        <option value="oz">oz</option>
+                    </select>
+                </span>
+            </div>
+            <div class="header-capsule">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+                <select id="theme-toggle" class="capsule-select" aria-label="界面主题">
+                    <option value="system">跟随系统</option>
+                    <option value="light">浅色</option>
+                    <option value="dark">深色</option>
                 </select>
             </div>
-            <select id="theme-toggle" class="select-control" aria-label="界面主题">
-                <option value="system">跟随系统</option>
-                <option value="light">浅色</option>
-                <option value="dark">深色</option>
-            </select>
             <button type="button" id="about-toggle" class="btn btn-secondary">
                 <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                 <span>关于 / About</span>
@@ -162,13 +173,19 @@
                             开始计算智能装箱
                         </button>
                         <div class="action-grid-2">
-                            <button type="button" id="calc-qty-btn" class="btn btn-secondary">
-                                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="15"></line><line x1="15" y1="9" x2="9" y2="15"></line></svg>
+                            <button type="button" id="calc-qty-btn" class="btn btn-secondary" title="按容器净重与 75% 安全容积自动分配各产品数量并装箱">
+                                <svg aria-hidden="true" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
                                 智能配载数量
                             </button>
-                            <button type="button" id="alternative-pack-btn" class="btn btn-secondary" disabled>换一种装箱方式</button>
+                            <button type="button" id="alternative-pack-btn" class="btn btn-secondary" disabled title="搜索不同的摆放顺序与朝向方案">
+                                <svg aria-hidden="true" viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                                换一种方案
+                            </button>
                         </div>
-                        <button type="button" id="restore-best-btn" class="btn btn-secondary full-width-btn" hidden>恢复最佳方案</button>
+                        <button type="button" id="restore-best-btn" class="btn btn-secondary full-width-btn" hidden>
+                            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
+                            恢复最佳方案
+                        </button>
                     </div>
 
                     <p id="packing-comparison" class="packing-comparison" role="status">计算后可更换方案，最佳结果会保留</p>
@@ -626,11 +643,11 @@
     </div>
 
     <!-- 按序载入本地算法库与应用控制器 -->
-    <script src="./units.js" defer></script>
-    <script src="./packer.js" defer></script>
-    <script src="./cargo.js" defer></script>
-    <script src="./packing-jobs.js" defer></script>
-    <script src="./tour.js" defer></script>
-    <script src="./app.js" defer></script>
+    <script src="./units.js?v=3.1" defer></script>
+    <script src="./packer.js?v=3.1" defer></script>
+    <script src="./cargo.js?v=3.1" defer></script>
+    <script src="./packing-jobs.js?v=3.1" defer></script>
+    <script src="./tour.js?v=3.1" defer></script>
+    <script src="./app.js?v=3.1" defer></script>
 </body>
 </html>

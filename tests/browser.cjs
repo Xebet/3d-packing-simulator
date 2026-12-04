@@ -245,6 +245,15 @@ async function main() {
         assert.equal(await extreme.evaluate(() => autoPackedItems.length), 49);
         assert.equal(await extreme.evaluate(() => Packer.validatePackingResult(autoPackedItems, 40, 50, 60).valid), true);
         console.log('PASS 49-item layout through the production parallel scheduler');
+        await extreme.click('#calc-qty-btn');
+        await extreme.waitForFunction(() => !document.getElementById('run-pack-btn').disabled, { timeout: 60000 });
+        assert.equal(await extreme.$eval('#warning-modal', el => getComputedStyle(el).display), 'none');
+        assert.ok(await extreme.evaluate(() => inventory.reduce((s, it) => s + it.qty, 0) > 0 && autoPackedItems.length > 0));
+        await extreme.$eval('.ratio-input[data-index="0"]', el => { el.value = '2'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+        await extreme.click('#calc-qty-btn');
+        await extreme.waitForFunction(() => !document.getElementById('run-pack-btn').disabled, { timeout: 60000 });
+        assert.ok(await extreme.evaluate(() => inventory[0].qty > 0 && inventory[1].qty === 0 && inventory[2].qty === 0));
+        console.log('PASS smart quantity allocation works for both zero-rule presets and inline ratio edits');
         await extreme.evaluate(() => {
             inventory = [
                 { id: 'big', name: '超大盒', l: 100, w: 100, h: 100, qty: 2, weight: 1, color: '#446688', ratio: 0, minQty: 0 },

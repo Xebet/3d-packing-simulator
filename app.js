@@ -675,8 +675,17 @@ function renderInventoryUI() {
                 <div class="item-details">
                     <span class="item-name" title="${name}">${name}</span>
                     <span class="item-dims">${dimsText} · ${weightText}</span>
-                    <span class="item-dims">配比 ${item.ratio} · 最少 ${item.minQty}</span>
                 </div>
+            </div>
+            <div class="item-rules">
+                <label class="rule-chip">
+                    <span>配比</span>
+                    <input type="number" class="meta-num-input ratio-input" data-index="${index}" value="${item.ratio}" min="0" max="100000" step="1" inputmode="numeric" aria-label="${name} 装箱配比">
+                </label>
+                <label class="rule-chip">
+                    <span>最少</span>
+                    <input type="number" class="meta-num-input min-qty-input" data-index="${index}" value="${item.minQty}" min="0" max="${MAX_INVENTORY_QTY}" step="1" inputmode="numeric" aria-label="${name} 最少数量">
+                </label>
             </div>
             <div class="inventory-actions">
                 <div class="item-qty-selector">
@@ -737,6 +746,23 @@ function updateInventoryQuantity(index, value) {
     if (input) input.value = item.qty;
     updateInventorySummary();
     updateStats();
+}
+
+function updateInventoryRule(index, field, value) {
+    const item = inventory[index];
+    if (!item) return;
+    const original = item[field];
+    const max = field === 'ratio' ? 100000 : MAX_INVENTORY_QTY;
+    try {
+        item[field] = Cargo.number(value, 0, max, true);
+        Cargo.validateInventory(inventory);
+    } catch (error) {
+        item[field] = original;
+        showWarningModal('warning', '配载参数无效', error.message);
+    }
+    const selector = field === 'ratio' ? '.ratio-input' : '.min-qty-input';
+    const input = document.querySelector(`${selector}[data-index="${index}"]`);
+    if (input) input.value = item[field];
 }
 
 // ==========================================
@@ -1645,6 +1671,7 @@ function updateStats() {
 
 function solveCargoQuantities() {
     try {
+        const usedBalancedFallback = !Cargo.hasExplicitRules(inventory);
         const quantities = Cargo.allocate(inventory, {
             l: readLengthInput('bin-l', Cargo.MIN_BIN_CM, Cargo.MAX_DIMENSION_CM),
             w: readLengthInput('bin-w', Cargo.MIN_BIN_CM, Cargo.MAX_DIMENSION_CM),
@@ -1656,6 +1683,9 @@ function solveCargoQuantities() {
         inventory.forEach((item, i) => { item.qty = quantities[i]; });
         renderInventoryUI();
         updateStats();
+        document.getElementById('packing-comparison').textContent = usedBalancedFallback
+            ? '未设置配比/最少数量，已按 1:1 均衡分配数量并验证三维排布…'
+            : '已按自定义配比与最少数量分配件数并验证三维排布…';
         document.getElementById('run-pack-btn').click();
     } catch (error) {
         showWarningModal('error', '配载数量未更新', error.message, '请检查尺寸、重量、配比和最少数量。');
@@ -1888,8 +1918,13 @@ function bindEvents() {
     });
 
     document.getElementById('inventory-items').addEventListener('change', event => {
+        const index = Number(event.target.dataset.index);
         if (event.target.matches('.qty-input')) {
-            updateInventoryQuantity(Number(event.target.dataset.index), event.target.value);
+            updateInventoryQuantity(index, event.target.value);
+        } else if (event.target.matches('.ratio-input')) {
+            updateInventoryRule(index, 'ratio', event.target.value);
+        } else if (event.target.matches('.min-qty-input')) {
+            updateInventoryRule(index, 'minQty', event.target.value);
         }
     });
     document.getElementById('inventory-items').addEventListener('input', event => {

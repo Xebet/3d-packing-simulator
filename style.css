@@ -1,5 +1,5 @@
-@import url("./tokens.css");
-@import url("./base.css");
+@import url("./tokens.css?v=3.1");
+@import url("./base.css?v=3.1");
 
 html {
   height: 100%;
@@ -32,8 +32,8 @@ header {
   justify-content: space-between;
   align-items: center;
   gap: var(--space-md);
-  min-height: 56px;
-  padding: var(--space-xs) var(--space-lg);
+  min-height: 52px;
+  padding: 6px var(--space-lg);
   background: var(--color-paper-2);
   border-bottom: 1px solid var(--color-rule);
   flex-shrink: 0;
@@ -49,8 +49,8 @@ header {
 .logo-icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: var(--radius-pill);
   background: var(--color-accent-soft);
   color: var(--color-accent);
@@ -58,15 +58,15 @@ header {
 }
 
 .logo-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.75;
+  stroke-width: 1.8;
 }
 
 header h1 {
-  font-size: var(--text-section);
+  font-size: var(--text-title);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -74,27 +74,87 @@ header h1 {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-.unit-selectors {
-  display: flex;
+.header-capsule {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-2xs);
-}
-
-.select-control {
-  height: 34px;
-  padding: 0 var(--space-sm);
+  height: 32px;
+  padding: 0 4px 0 10px;
   border: 1px solid var(--input-border);
   border-radius: var(--radius-pill);
   background: var(--color-paper-3);
+  gap: 6px;
+}
+
+.header-capsule > svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--color-muted);
+  stroke-width: 1.8;
+  flex-shrink: 0;
+}
+
+.capsule-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.capsule-label {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.capsule-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--color-rule-2);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.capsule-select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  height: 26px;
+  padding: 0 20px 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background-color: transparent;
+  background-image: var(--chevron-icon);
+  background-repeat: no-repeat;
+  background-position: right 4px center;
+  background-size: 12px 12px;
   color: var(--color-ink);
   font-size: var(--text-xs);
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
-  transition: border-color var(--dur-micro) var(--ease-out);
+}
+
+.capsule-select::picker-icon {
+  display: none;
+}
+
+.capsule-select option {
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+}
+
+.capsule-select:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.header-actions .btn {
+  min-height: 32px;
+  height: 32px;
+  padding: 0 10px;
 }
 
 /* 全屏应用工作台主布局 */
@@ -260,17 +320,82 @@ main {
 }
 
 input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--color-accent);
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 34px;
+  height: 18px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--input-border);
+  background: var(--color-paper-3);
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-muted);
+  transition: transform var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+}
+
+input[type="checkbox"]:checked {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+input[type="checkbox"]:checked::after {
+  transform: translateX(16px);
+  background: #ffffff;
 }
 
 input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   min-width: 0;
-  height: 28px;
-  accent-color: var(--color-accent);
+  height: 22px;
+  background: transparent;
   cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-rule-2);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 2px solid var(--color-paper-2);
+  margin-top: -5px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-rule-2);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 2px solid var(--color-paper-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
 }
 
 /* 按钮与选项卡统一规范 */
@@ -381,45 +506,62 @@ button[aria-busy="true"] {
 .toggle-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-bottom: var(--space-sm);
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
 .toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 34px;
-  padding: 0 var(--space-xs);
+  min-height: 36px;
+  padding: 0 10px;
   border-radius: var(--radius-pill);
+  background: var(--color-paper-3);
+  border: 1px solid var(--color-rule);
   color: var(--color-ink-2);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .action-stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: 10px;
 }
 
 .action-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-xs);
+  gap: 10px;
+}
+
+.action-grid-2 .btn {
+  min-height: 36px;
+  padding: 0 8px;
 }
 
 .full-width-btn {
   width: 100%;
-  min-height: 36px;
+  min-height: 38px;
+}
+
+#run-pack-btn {
+  min-height: 40px;
+  font-size: var(--text-sm);
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.28);
 }
 
 .packing-comparison {
   font-size: var(--text-xs);
   color: var(--color-muted);
   line-height: 1.5;
-  margin-top: var(--space-xs);
-  min-height: 1.5lh;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-paper-3);
+  border: 1px solid var(--color-rule);
 }
 
 #anim-section {
@@ -744,6 +886,43 @@ button[aria-busy="true"] {
   font-size: var(--text-xs);
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.item-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.rule-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px 3px 8px;
+  border-radius: 6px;
+  background: var(--color-paper-3);
+  border: 1px solid var(--color-rule);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.meta-num-input {
+  width: 56px;
+  height: 24px;
+  padding: 0 6px;
+  text-align: right;
+  border: 1px solid var(--input-border);
+  border-radius: 5px;
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.meta-num-input::-webkit-inner-spin-button,
+.meta-num-input::-webkit-outer-spin-button {
+  appearance: none;
 }
 
 .inventory-actions {
@@ -1429,6 +1608,10 @@ button[aria-busy="true"] {
     background: var(--color-paper-3);
     border-color: var(--color-rule-2);
   }
+  .btn-secondary:hover {
+    background: color-mix(in oklab, var(--color-paper-3) 70%, var(--color-rule));
+    border-color: var(--color-rule-2);
+  }
   .btn-primary:hover {
     background: var(--color-accent-hover);
     border-color: var(--color-accent-hover);
@@ -1437,7 +1620,7 @@ button[aria-busy="true"] {
     background: color-mix(in oklab, var(--color-bad) 22%, transparent);
     border-color: var(--color-bad);
   }
-  .select-control:hover, .input-wrapper input:hover {
+  .capsule-select:hover, .header-capsule:hover, .input-wrapper input:hover, .meta-num-input:hover {
     border-color: var(--color-rule-2);
   }
 }

@@ -32,3 +32,22 @@ test('allocation caps tiny weightless cargo and does not exceed the safety volum
     assert.deepEqual(q, [1000]);
     assert.deepEqual(Cargo.allocate([item('a', { weight: 0 })], bin), [6]);
 });
+test('allocation falls back to balanced 1:1 ratio when all ratio and minQty are 0', () => {
+    const inventory = [
+        item('a', { ratio: 0, minQty: 0 }),
+        item('b', { ratio: 0, minQty: 0 })
+    ];
+    assert.equal(Cargo.hasExplicitRules(inventory), false);
+    const quantities = Cargo.allocate(inventory, bin);
+    assert.deepEqual(quantities, [2, 2]);
+});
+test('allocation keeps ratio:0 items at minQty when explicit rules exist and rejects zero-capacity fits', () => {
+    const mixed = [
+        item('a', { ratio: 2, minQty: 0 }),
+        item('b', { ratio: 0, minQty: 1 })
+    ];
+    assert.equal(Cargo.hasExplicitRules(mixed), true);
+    assert.deepEqual(Cargo.allocate(mixed, bin), [3, 1]);
+    assert.throws(() => Cargo.allocate([item('too_heavy', { ratio: 0, minQty: 0, weight: 10 })], bin));
+    assert.throws(() => Cargo.allocate([item('too_big', { ratio: 0, minQty: 0, l: 30 })], bin));
+});

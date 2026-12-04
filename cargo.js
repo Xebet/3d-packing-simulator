@@ -32,6 +32,9 @@ const Cargo = {
         if (total > this.MAX_ITEMS) throw new RangeError(`清单合计最多 ${this.MAX_ITEMS} 件，请减少数量`);
         return total;
     },
+    hasExplicitRules(inventory) {
+        return Array.isArray(inventory) && inventory.some(item => (item?.ratio || 0) > 0 || (item?.minQty || 0) > 0);
+    },
     allocate(inventory, { l, w, h, emptyWeight, maxWeight }) {
         this.validateInventory(inventory);
         for (const value of [l, w, h]) this.number(value, this.MIN_BIN_CM, this.MAX_DIMENSION_CM);
@@ -55,7 +58,9 @@ const Cargo = {
         if (count > this.MAX_ITEMS) throw new RangeError(`最少数量合计不能超过 ${this.MAX_ITEMS} 件`);
         if (weight > maxWeight - emptyWeight) throw new RangeError('最少数量已超出承载上限');
         if (volume > maxVolume) throw new RangeError('最少数量已超出 75% 安全容积');
-        const blocked = inventory.map((item, i) => item.ratio <= 0 || !fits[i]);
+        const hasExplicitRules = this.hasExplicitRules(inventory);
+        const effectiveRatios = inventory.map(item => (hasExplicitRules ? item.ratio : 1));
+        const blocked = inventory.map((item, i) => effectiveRatios[i] <= 0 || !fits[i]);
         while (count < this.MAX_ITEMS) {
             let best = -1;
             for (let i = 0; i < inventory.length; i++) {
@@ -64,14 +69,20 @@ const Cargo = {
                     blocked[i] = true;
                     continue;
                 }
-                if (best < 0 || (quantities[i] - inventory[i].minQty) / inventory[i].ratio <
-                    (quantities[best] - inventory[best].minQty) / inventory[best].ratio) best = i;
+                if (best < 0 || (quantities[i] - inventory[i].minQty) / effectiveRatios[i] <
+                    (quantities[best] - inventory[best].minQty) / effectiveRatios[best]) best = i;
             }
             if (best < 0) break;
             quantities[best]++;
             count++;
             weight += inventory[best].weight;
             volume += volumes[best];
+        }
+        if (count === 0) {
+            if (fits.every(fit => !fit)) {
+                throw new RangeError('清单中所有产品的单件尺寸均超出当前容器，无法配载');
+            }
+            throw new RangeError('在当前容器尺寸、承载上限与 75% 安全容积约束下，无法分配任何 1 件产品，请检查单重/尺寸或调大承载上限与箱体尺寸');
         }
         return quantities;
     }
