@@ -62,6 +62,38 @@ class Item {
         this.rotationType = 0; // 0 到 5 种旋转状态
     }
 
+    // 3轴90度翻转状态映射表 (X: 前后翻 rh<->rd, Y: 水平转 rw<->rd, Z: 左右翻 rw<->rh)
+    static FLIP_MAP = {
+        x: [1, 0, 3, 2, 5, 4],
+        y: [5, 3, 4, 1, 2, 0],
+        z: [2, 4, 0, 5, 1, 3]
+    };
+
+    // 获取某个旋转状态沿指定世界轴翻转90度后的新朝向索引
+    static getFlippedRotation(rotationType, axis) {
+        const table = Item.FLIP_MAP[axis];
+        if (!table) throw new RangeError(`Unsupported flip axis: ${axis}`);
+        const idx = Number.isInteger(rotationType) && rotationType >= 0 && rotationType <= 5 ? rotationType : 0;
+        return table[idx];
+    }
+
+    // 根据目标外包尺寸匹配最接近的标准朝向索引 (0..5)
+    static findRotationForDimensions(item, targetRw, targetRh, targetRd, eps = 0.01) {
+        let bestRot = item.rotationType;
+        let bestDiff = Infinity;
+        for (let rType = 0; rType < 6; rType++) {
+            const [rw, rh, rd] = item.getRotatedDimensions(rType);
+            const diff = Math.abs(rw - targetRw) + Math.abs(rh - targetRh) + Math.abs(rd - targetRd);
+            if (Math.abs(rw - targetRw) <= eps && Math.abs(rh - targetRh) <= eps && Math.abs(rd - targetRd) <= eps) {
+                if (diff < bestDiff) {
+                    bestDiff = diff;
+                    bestRot = rType;
+                }
+            }
+        }
+        return bestRot;
+    }
+
     // 获取某个旋转状态下的尺寸
     getRotatedDimensions(rotationType) {
         // 6种旋转朝向定义：
@@ -80,6 +112,10 @@ class Item {
             case 5: return [this.d, this.h, this.w];
             default: return [this.w, this.h, this.d];
         }
+    }
+
+    getFlippedRotation(axis) {
+        return Item.getFlippedRotation(this.rotationType, axis);
     }
 
     // 设置旋转状态
@@ -154,16 +190,20 @@ class Packer {
         return orientations;
     }
 
-    // EMS 剪枝与优化函数
+    // EMS 剪枝与优化函数（基于 Gonçalves & Resende 最大空腔包含剪枝与可行性过滤）
     static pruneSpaces(spacesList, remainingPool, maxSpaces = 200) {
-        const pruned = [];
         const typeKeys = new Set();
-        remainingPool = remainingPool.filter(item => {
-            const key = [item.w, item.h, item.d].join('|');
-            if (typeKeys.has(key)) return false;
-            typeKeys.add(key);
-            return true;
-        });
+        const uniqueOrientationSets = [];
+        for (let i = 0; i < remainingPool.length; i++) {
+            const item = remainingPool[i];
+            const key = `${item.w}|${item.h}|${item.d}`;
+            if (!typeKeys.has(key)) {
+                typeKeys.add(key);
+                uniqueOrientationSets.push(Packer.getUniqueOrientations(item));
+            }
+        }
+
+        const fitCandidates = [];
         for (let i = 0; i < spacesList.length; i++) {
             const s1 = spacesList[i];
             if (s1.w <= EPS_OVERLAP || s1.h <= EPS_OVERLAP || s1.d <= EPS_OVERLAP) {
@@ -172,8 +212,8 @@ class Packer {
 
             // A. 空间可容纳性检查 (Fit-check)
             let canFitAny = false;
-            for (let j = 0; j < remainingPool.length; j++) {
-                const orientations = Packer.getUniqueOrientations(remainingPool[j]);
+            for (let j = 0; j < uniqueOrientationSets.length; j++) {
+                const orientations = uniqueOrientationSets[j];
                 for (let oIdx = 0; oIdx < orientations.length; oIdx++) {
                     const o = orientations[oIdx];
                     if (o.rw <= s1.w + EPS_OVERLAP && o.rh <= s1.h + EPS_OVERLAP && o.rd <= s1.d + EPS_OVERLAP) {
@@ -183,28 +223,19 @@ class Packer {
                 }
                 if (canFitAny) break;
             }
-            if (!canFitAny) continue; // 过滤掉无法容纳任何剩下物品的空腔
+            if (!canFitAny) continue;
 
-            // B. 重叠与包含关系剪枝
+            fitCandidates.push({ space: s1, vol: s1.w * s1.h * s1.d });
+        }
+
+        // B. 按体积降序检查包含关系：大空腔必先进入 pruned，只需与已保留的大空腔比较，避免 O(|S|^2) 冗余扫描
+        fitCandidates.sort((a, b) => b.vol - a.vol);
+        const pruned = [];
+        for (let i = 0; i < fitCandidates.length; i++) {
+            const s1 = fitCandidates[i].space;
             let isContained = false;
-            for (let j = 0; j < spacesList.length; j++) {
-                if (i === j) continue;
-                const s2 = spacesList[j];
-                
-                // 如果坐标和尺寸完全相同，只保留索引较小的那个以去重
-                if (Math.abs(s1.x - s2.x) < EPS_OVERLAP &&
-                    Math.abs(s1.y - s2.y) < EPS_OVERLAP &&
-                    Math.abs(s1.z - s2.z) < EPS_OVERLAP &&
-                    Math.abs(s1.w - s2.w) < EPS_OVERLAP &&
-                    Math.abs(s1.h - s2.h) < EPS_OVERLAP &&
-                    Math.abs(s1.d - s2.d) < EPS_OVERLAP) {
-                    if (i > j) {
-                        isContained = true;
-                        break;
-                    }
-                    continue;
-                }
-
+            for (let j = 0; j < pruned.length; j++) {
+                const s2 = pruned[j];
                 if (s1.x >= s2.x - EPS_OVERLAP &&
                     s1.y >= s2.y - EPS_OVERLAP &&
                     s1.z >= s2.z - EPS_OVERLAP &&
@@ -237,18 +268,18 @@ class Packer {
     // 获取空腔底面候选位置：EMS 四角 + 已放置物体边界生成的极点
     static getEMSPositions(s, rw, rd, placed = [], maxPositions = 4) {
         const unique = [];
-        const seen = new Set();
 
         const addPosition = (x, z) => {
             if (unique.length >= maxPositions) return;
             // 确保候选点与尺寸摆放后仍在 EMS 容纳范围
             if (x >= s.x - EPS_OVERLAP && z >= s.z - EPS_OVERLAP &&
                 x + rw <= s.x + s.w + EPS_OVERLAP && z + rd <= s.z + s.d + EPS_OVERLAP) {
-                const key = `${x.toFixed(2)}_${z.toFixed(2)}`;
-                if (!seen.has(key)) {
-                    seen.add(key);
-                    unique.push({ x, y: s.y, z });
+                for (let u = 0; u < unique.length; u++) {
+                    if (Math.abs(unique[u].x - x) < EPS_OVERLAP && Math.abs(unique[u].z - z) < EPS_OVERLAP) {
+                        return;
+                    }
                 }
+                unique.push({ x, y: s.y, z });
             }
         };
 
@@ -538,6 +569,7 @@ class Packer {
         const limitEnd = startTrial + numTrials;
         const baseSeed = options.seed !== undefined ? options.seed : 20260617;
         const scoreWeights = { ...Packer.DEFAULT_SCORE_WEIGHTS, ...(options.weights || {}) };
+        let lastUnpackedIds = new Set();
 
         for (let trial = startTrial; trial < limitEnd; trial++) {
             if (trial > startTrial && performance.now() > deadline) break;
@@ -552,6 +584,10 @@ class Packer {
             } else {
                 const strategyIdx = Math.floor(rng() * strategies.length);
                 sortedItems = perturbList(itemsToPack, strategyIdx, rng);
+                // Squeaky Wheel Optimization: 定期将上次未装入的瓶颈物品优先前置
+                if (trial % 4 === 0 && lastUnpackedIds.size > 0) {
+                    sortedItems.sort((a, b) => (lastUnpackedIds.has(b.id) ? 1 : 0) - (lastUnpackedIds.has(a.id) ? 1 : 0));
+                }
                 const kOptions = [1, 2, 4, 8, 12, 16, 24, 32, 48, 9999];
                 lookAheadK = kOptions[Math.floor(rng() * kOptions.length)];
             }
@@ -573,7 +609,10 @@ class Packer {
             const maxCandidatePositions = options.maxCandidatePositions !== undefined
                 ? options.maxCandidatePositions
                 : (trial % 5 === 0 ? 16 : 4);
-            const currentPacking = this.runSinglePack(sortedItems, checkStability, supportRatio, w_y, w_z, w_x, lookAheadK, maxSpaces, maxCandidatePositions, deadline);
+            const currentPacking = this.runSinglePack(sortedItems, checkStability, supportRatio, w_y, w_z, w_x, lookAheadK, maxSpaces, maxCandidatePositions, deadline, biggerFirst);
+            lastUnpackedIds = currentPacking.unpacked.length > 0
+                ? new Set(currentPacking.unpacked.map(it => it.id))
+                : new Set();
 
             // 自动校验所生成结果的合法性
             const validation = Packer.validatePackingResult(currentPacking.items, this.binW, this.binH, this.binD, checkStability, supportRatio);
@@ -623,7 +662,7 @@ class Packer {
     }
 
     // 运行单次装入模拟 (基于 EMS 最大空腔与多物前瞻的最佳适配算法)
-    runSinglePack(sortedItems, checkStability, supportRatio, w_y, w_z, w_x, lookAheadK, maxSpaces = 200, maxCandidatePositions = 4, deadline = Infinity) {
+    runSinglePack(sortedItems, checkStability, supportRatio, w_y, w_z, w_x, lookAheadK, maxSpaces = 200, maxCandidatePositions = 4, deadline = Infinity, biggerFirst = true) {
         const placed = [];
         const pool = [...sortedItems]; // 待装载货物池
 
@@ -633,41 +672,58 @@ class Packer {
         // Y-top 支撑校验哈希索引
         const supportIndex = Packer.createSupportIndex();
 
-        // EMS 切割与更新函数
+        const computePoolMinBounds = () => {
+            let minDim = Infinity;
+            let minVol = Infinity;
+            for (let i = 0; i < pool.length; i++) {
+                const it = pool[i];
+                const dMin = Math.min(it.w, it.h, it.d);
+                const vol = it.w * it.h * it.d;
+                if (dMin < minDim) minDim = dMin;
+                if (vol < minVol) minVol = vol;
+            }
+            return { minDim, minVol };
+        };
+
+        let { minDim, minVol } = computePoolMinBounds();
+
+        // EMS 切割与更新函数（预过滤无法容纳任何剩余货物的细碎切片）
         const placeBoxInEMS = (spacesList, box) => {
             const nextSpaces = [];
+            const pushSlice = (x, y, z, w, h, d) => {
+                if (w >= minDim - EPS_OVERLAP && h >= minDim - EPS_OVERLAP && d >= minDim - EPS_OVERLAP &&
+                    w * h * d >= minVol - EPS_OVERLAP) {
+                    nextSpaces.push({ x, y, z, w, h, d });
+                }
+            };
             for (let i = 0; i < spacesList.length; i++) {
                 const s = spacesList[i];
                 // 检查 s 是否与 box 在空间上重叠 (相交)
                 if (s.x + s.w <= box.x + EPS_OVERLAP || box.x + box.rw <= s.x + EPS_OVERLAP ||
                     s.y + s.h <= box.y + EPS_OVERLAP || box.y + box.rh <= s.y + EPS_OVERLAP ||
                     s.z + s.d <= box.z + EPS_OVERLAP || box.z + box.rd <= s.z + EPS_OVERLAP) {
-                    // 没有重叠，保留该空间
                     nextSpaces.push(s);
                     continue;
                 }
 
                 // 相交，将被 box 切割为最多 6 个子空间
-                // X 轴方向切割
                 if (box.x > s.x) {
-                    nextSpaces.push({ x: s.x, y: s.y, z: s.z, w: box.x - s.x, h: s.h, d: s.d });
+                    pushSlice(s.x, s.y, s.z, box.x - s.x, s.h, s.d);
                 }
                 if (box.x + box.rw < s.x + s.w) {
-                    nextSpaces.push({ x: box.x + box.rw, y: s.y, z: s.z, w: (s.x + s.w) - (box.x + box.rw), h: s.h, d: s.d });
+                    pushSlice(box.x + box.rw, s.y, s.z, (s.x + s.w) - (box.x + box.rw), s.h, s.d);
                 }
-                // Y 轴方向切割
                 if (box.y > s.y) {
-                    nextSpaces.push({ x: s.x, y: s.y, z: s.z, w: s.w, h: box.y - s.y, d: s.d });
+                    pushSlice(s.x, s.y, s.z, s.w, box.y - s.y, s.d);
                 }
                 if (box.y + box.rh < s.y + s.h) {
-                    nextSpaces.push({ x: s.x, y: box.y + box.rh, z: s.z, w: s.w, h: (s.y + s.h) - (box.y + box.rh), d: s.d });
+                    pushSlice(s.x, box.y + box.rh, s.z, s.w, (s.y + s.h) - (box.y + box.rh), s.d);
                 }
-                // Z 轴方向切割
                 if (box.z > s.z) {
-                    nextSpaces.push({ x: s.x, y: s.y, z: s.z, w: s.w, h: s.h, d: box.z - s.z });
+                    pushSlice(s.x, s.y, s.z, s.w, s.h, box.z - s.z);
                 }
                 if (box.z + box.rd < s.z + s.d) {
-                    nextSpaces.push({ x: s.x, y: s.y, z: box.z + box.rd, w: s.w, h: s.h, d: (s.z + s.d) - (box.z + box.rd) });
+                    pushSlice(s.x, s.y, box.z + box.rd, s.w, s.h, (s.z + s.d) - (box.z + box.rd));
                 }
             }
 
@@ -690,11 +746,11 @@ class Packer {
                 // Only widen the look-ahead when its whole window has no feasible placement.
                 if (i === k && bestChoice) break;
                 const item = pool[i];
-                const itemTypeKey = `${item.name}_${item.w}_${item.h}_${item.d}_${item.weight || 0}`;
+                const itemTypeKey = `${item.w}_${item.h}_${item.d}_${item.weight || 0}`;
                 if (processedTypesInWindow.has(itemTypeKey)) continue;
                 processedTypesInWindow.add(itemTypeKey);
 
-                // 获取唯一的非对称旋转方向
+                const itemVol = item.w * item.h * item.d;
                 const uniqueOrientations = Packer.getUniqueOrientations(item);
 
                 for (let sIdx = 0; sIdx < spaces.length; sIdx++) {
@@ -711,8 +767,19 @@ class Packer {
                             continue;
                         }
 
-                        // 获取底面 4 个角坐标作为候选摆放点
+                        // 获取空腔候选摆放点
                         const candidatePositions = Packer.getEMSPositions(s, rw, rd, placed, maxCandidatePositions);
+
+                        // 腔体贴合度与细缝惩罚
+                        let fitBonus = 0;
+                        const remW = s.w - rw;
+                        const remD = s.d - rd;
+                        const remH = s.h - rh;
+                        if (Math.abs(remW) < EPS_CONTACT) fitBonus += 250;
+                        else if (remW > EPS_CONTACT && remW < minDim - EPS_OVERLAP) fitBonus -= 150;
+                        if (Math.abs(remD) < EPS_CONTACT) fitBonus += 250;
+                        else if (remD > EPS_CONTACT && remD < minDim - EPS_OVERLAP) fitBonus -= 150;
+                        if (Math.abs(remH) < EPS_CONTACT) fitBonus += 250;
 
                         for (let pIdxCoord = 0; pIdxCoord < candidatePositions.length; pIdxCoord++) {
                             const pos = candidatePositions[pIdxCoord];
@@ -746,9 +813,10 @@ class Packer {
                                 }
                             }
 
-                            // 契合度与壁面接触评分 (传扁平参数，避免分配临时对象)
-                            const contact = this.getPlacementContactArea(px, py, pz, rw, rh, rd, placed, item.id);
-                            const score = - (py + rh) * w_y - (pz + rd) * w_z - (px + rw) * w_x + contact * 10;
+                            // 接触面积与词典式评分（分离 py 基准高度与 rh 扁平惩罚，避免前瞻窗口内小件反超）
+                            const contact = this.getContactArea(px, py, pz, rw, rh, rd, placed, item.id);
+                            const sizeTie = k > 1 ? (biggerFirst ? itemVol * 2 : -itemVol * 0.5) : 0;
+                            const score = -py * w_y - rh * (w_y * 0.005) - (pz + rd) * w_z - (px + rw) * w_x + contact * 10 + fitBonus + sizeTie;
 
                             if (score > maxScore) {
                                 maxScore = score;
@@ -772,10 +840,13 @@ class Packer {
                 // 添加至支撑索引
                 supportIndex.add(placedItem);
 
+                pool.splice(bestChoice.poolIndex, 1);
+                if (pool.length > 0 && (Math.min(item.w, item.h, item.d) <= minDim + EPS_OVERLAP || item.w * item.h * item.d <= minVol + EPS_OVERLAP)) {
+                    ({ minDim, minVol } = computePoolMinBounds());
+                }
+
                 // 更新 EMS 空腔列表
                 spaces = placeBoxInEMS(spaces, placedItem);
-
-                pool.splice(bestChoice.poolIndex, 1);
             } else {
                 // 如果池内剩余任何货物在所有可行空间下均无法码放，则装箱结束
                 break;
@@ -785,68 +856,56 @@ class Packer {
         return { items: placed, unpacked: pool };
     }
 
-    // 计算单个候选盒放置时的壁面及物体接触面积 (cm²) - 支持扁平坐标和尺寸参数以避免临时对象分配
-    getPlacementContactArea(boxOrX, placedOrPy, pz, rw, rh, rd, placed, boxId) {
-        let px, py, pzVal, rwVal, rhVal, rdVal, placedList, idVal;
+    // 单态高性能接触面积计算 (cm²)
+    getContactArea(px, py, pz, rw, rh, rd, placedList, ignoreId) {
         const eps = EPS_CONTACT;
-
-        if (typeof boxOrX === 'object') {
-            const box = boxOrX;
-            px = box.x;
-            py = box.y;
-            pzVal = box.z;
-            rwVal = box.rw;
-            rhVal = box.rh;
-            rdVal = box.rd;
-            placedList = placedOrPy;
-            idVal = box.id;
-        } else {
-            px = boxOrX;
-            py = placedOrPy;
-            pzVal = pz;
-            rwVal = rw;
-            rhVal = rh;
-            rdVal = rd;
-            placedList = placed;
-            idVal = boxId;
-        }
-
         let contact = 0;
 
         // 与容器内壁接触
-        if (py < eps) contact += rwVal * rdVal; // 底面
-        if (px < eps) contact += rhVal * rdVal; // 左面
-        if (pzVal < eps) contact += rwVal * rhVal; // 后面
-        if (Math.abs(px + rwVal - this.binW) < eps) contact += rhVal * rdVal; // 右面
-        if (Math.abs(pzVal + rdVal - this.binD) < eps) contact += rwVal * rhVal; // 前面
+        if (py < eps) contact += rw * rd;
+        if (px < eps) contact += rh * rd;
+        if (pz < eps) contact += rw * rh;
+        if (Math.abs(px + rw - this.binW) < eps) contact += rh * rd;
+        if (Math.abs(pz + rd - this.binD) < eps) contact += rw * rh;
 
-        // 与其它放置物品的面接触
+        // 与其它放置物品的面接触 (带 AABB 快速排斥)
         for (let i = 0; i < placedList.length; i++) {
             const item = placedList[i];
-            if (item.x === px && item.y === py && item.z === pzVal && item.rw === rwVal && item.rh === rhVal && item.rd === rdVal) continue;
-            if (idVal !== undefined && item.id === idVal) continue;
+            if (ignoreId !== undefined && item.id === ignoreId) continue;
+            if (item.x > px + rw + eps || item.x + item.rw < px - eps ||
+                item.y > py + rh + eps || item.y + item.rh < py - eps ||
+                item.z > pz + rd + eps || item.z + item.rd < pz - eps) {
+                continue;
+            }
+            if (item.x === px && item.y === py && item.z === pz && item.rw === rw && item.rh === rh && item.rd === rd) continue;
 
-            // X 轴邻接 (左右接触)
-            if (Math.abs(px + rwVal - item.x) < eps || Math.abs(item.x + item.rw - px) < eps) {
-                const yOverlap = Math.max(0, Math.min(py + rhVal, item.y + item.rh) - Math.max(py, item.y));
-                const zOverlap = Math.max(0, Math.min(pzVal + rdVal, item.z + item.rd) - Math.max(pzVal, item.z));
+            if (Math.abs(px + rw - item.x) < eps || Math.abs(item.x + item.rw - px) < eps) {
+                const yOverlap = Math.max(0, Math.min(py + rh, item.y + item.rh) - Math.max(py, item.y));
+                const zOverlap = Math.max(0, Math.min(pz + rd, item.z + item.rd) - Math.max(pz, item.z));
                 contact += yOverlap * zOverlap;
             }
-            // Y 轴邻接 (上下接触)
-            if (Math.abs(py + rhVal - item.y) < eps || Math.abs(item.y + item.rh - py) < eps) {
-                const xOverlap = Math.max(0, Math.min(px + rwVal, item.x + item.rw) - Math.max(px, item.x));
-                const zOverlap = Math.max(0, Math.min(pzVal + rdVal, item.z + item.rd) - Math.max(pzVal, item.z));
+            if (Math.abs(py + rh - item.y) < eps || Math.abs(item.y + item.rh - py) < eps) {
+                const xOverlap = Math.max(0, Math.min(px + rw, item.x + item.rw) - Math.max(px, item.x));
+                const zOverlap = Math.max(0, Math.min(pz + rd, item.z + item.rd) - Math.max(pz, item.z));
                 contact += xOverlap * zOverlap;
             }
-            // Z 轴邻接 (前后接触)
-            if (Math.abs(pzVal + rdVal - item.z) < eps || Math.abs(item.z + item.rd - pzVal) < eps) {
-                const xOverlap = Math.max(0, Math.min(px + rwVal, item.x + item.rw) - Math.max(px, item.x));
-                const yOverlap = Math.max(0, Math.min(py + rhVal, item.y + item.rh) - Math.max(py, item.y));
+            if (Math.abs(pz + rd - item.z) < eps || Math.abs(item.z + item.rd - pz) < eps) {
+                const xOverlap = Math.max(0, Math.min(px + rw, item.x + item.rw) - Math.max(px, item.x));
+                const yOverlap = Math.max(0, Math.min(py + rh, item.y + item.rh) - Math.max(py, item.y));
                 contact += xOverlap * yOverlap;
             }
         }
 
         return contact;
+    }
+
+    // 兼容外部旧调用签名的薄封装
+    getPlacementContactArea(boxOrX, placedOrPy, pz, rw, rh, rd, placed, boxId) {
+        if (typeof boxOrX === 'object') {
+            const box = boxOrX;
+            return this.getContactArea(box.x, box.y, box.z, box.rw, box.rh, box.rd, placedOrPy, box.id);
+        }
+        return this.getContactArea(boxOrX, placedOrPy, pz, rw, rh, rd, placed, boxId);
     }
 
     // 计算整体装载方案的总体接触面积
@@ -855,7 +914,7 @@ class Packer {
         let wallContact = 0;
         for (let i = 0; i < placed.length; i++) {
             const box = placed[i];
-            total += this.getPlacementContactArea(box, placed);
+            total += this.getContactArea(box.x, box.y, box.z, box.rw, box.rh, box.rd, placed, box.id);
             if (box.y < EPS_CONTACT) wallContact += box.rw * box.rd;
             if (box.x < EPS_CONTACT) wallContact += box.rh * box.rd;
             if (box.z < EPS_CONTACT) wallContact += box.rw * box.rh;
@@ -867,7 +926,9 @@ class Packer {
     }
 
     // Search floor gaps before supported upper levels, leaving existing items untouched.
-    static findManualPlacement(item, placed, binW, binH, binD) {
+    static findManualPlacement(item, placed, binW, binH, binD, options = {}) {
+        const checkStability = options.checkStability !== false;
+        const supportRatio = options.supportRatio !== undefined ? options.supportRatio : DEFAULT_SUPPORT_RATIO;
         const rotations = [...Packer.getUniqueOrientations(item)].sort((a, b) =>
             (b.rotationType === item.rotationType) - (a.rotationType === item.rotationType))
             .map(rotation => ({ ...rotation, active: new Set(), bottom: 0, top: 0 }));
@@ -884,10 +945,15 @@ class Packer {
                 while (rotation.bottom < byBottom.length && byBottom[rotation.bottom].y < y + rh - EPS_OVERLAP) active.add(byBottom[rotation.bottom++]);
                 while (rotation.top < byTop.length && byTop[rotation.top].y + byTop[rotation.top].rh <= y + EPS_OVERLAP) active.delete(byTop[rotation.top++]);
                 const blockers = [...active];
-                const supports = y === 0 ? [] : supportIndex.get(y);
-                if (y > 0 && !supports.length) continue;
-                const xs = [...new Set([0, binW - rw, ...blockers.map(p => p.x + p.rw),
-                    ...supports.flatMap(p => [p.x, p.x + p.rw - rw])])].sort((a, b) => a - b);
+                const supports = (checkStability && y > 0) ? supportIndex.get(y) : [];
+                if (checkStability && y > 0 && !supports.length) continue;
+                const xs = [...new Set([
+                    0,
+                    binW - rw,
+                    ...blockers.map(p => p.x + p.rw),
+                    ...blockers.map(p => p.x - rw),
+                    ...supports.flatMap(p => [p.x, p.x + p.rw - rw])
+                ])].sort((a, b) => a - b);
                 for (const x of xs) {
                     if (x < 0 || x + rw > binW + EPS_OVERLAP) continue;
                     const intervals = blockers.filter(p => p.x < x + rw - EPS_OVERLAP && p.x + p.rw > x + EPS_OVERLAP)
@@ -900,13 +966,18 @@ class Packer {
                     }
                     if (cursor < binD) gaps.push([cursor, binD]);
                     for (const [start, end] of gaps) {
-                        const zs = y === 0 ? [start] : [...new Set([start, ...supports.flatMap(p => [p.z, p.z + p.rd - rd])])];
+                        const zs = (!checkStability || y === 0)
+                            ? [start]
+                            : [...new Set([start, end - rd, ...supports.flatMap(p => [p.z, p.z + p.rd - rd])])].sort((a, b) => a - b);
                         for (const z of zs) {
-                            if (z < start || z + rd > end + EPS_OVERLAP) continue;
+                            if (z < start - EPS_OVERLAP || z + rd > end + EPS_OVERLAP) continue;
+                            if (!checkStability || y === 0) {
+                                return { x, y, z, rotationType };
+                            }
                             const supportedArea = supports.reduce((area, p) => area +
                                 Math.max(0, Math.min(x + rw, p.x + p.rw) - Math.max(x, p.x)) *
                                 Math.max(0, Math.min(z + rd, p.z + p.rd) - Math.max(z, p.z)), 0);
-                            if (y === 0 || supportedArea / (rw * rd) >= DEFAULT_SUPPORT_RATIO - EPS_OVERLAP) {
+                            if (supportedArea / (rw * rd) >= supportRatio - EPS_OVERLAP) {
                                 return { x, y, z, rotationType };
                             }
                         }
@@ -952,61 +1023,91 @@ class Packer {
         return this.tryLayerBacktrackingPackWithPartitions(itemsToPack, checkStability, supportRatio, 0, 30, options);
     }
 
-    // 支持指定组合范围的层级回溯分发策略
+    // 支持指定组合范围的层级回溯分发策略（支持 Z / X / Y 三轴公维分层 + 记忆化）
     tryLayerBacktrackingPackWithPartitions(itemsToPack, checkStability, supportRatio, startPartition, endPartition, options = {}) {
         if (options.explore) itemsToPack = Packer.shuffled(itemsToPack, options.seed);
         if (!itemsToPack.length || itemsToPack.length > 128) return null;
         const deadline = performance.now() + 10000;
         if (itemsToPack.reduce((sum, item) => sum + item.w * item.h * item.d, 0) > this.binW * this.binH * this.binD + EPS_OVERLAP) return null;
-        // 1. 检测是否有所有物品共同持有的特征维度 (公维)
-        let commonDim = null;
-        if (itemsToPack.length > 0) {
-            const firstItem = itemsToPack[0];
-            const candidates = [firstItem.w, firstItem.h, firstItem.d];
-            for (const cand of candidates) {
-                let isCommon = true;
-                for (const item of itemsToPack) {
-                    if (Math.abs(item.w - cand) > EPS_DIMENSION && Math.abs(item.h - cand) > EPS_DIMENSION && Math.abs(item.d - cand) > EPS_DIMENSION) {
-                        isCommon = false;
-                        break;
-                    }
-                }
-                if (isCommon) {
-                    commonDim = cand;
+
+        // 1. 收集所有物品共同持有的唯一特征公维 (去重)
+        const commonDims = [];
+        const firstItem = itemsToPack[0];
+        for (const cand of [firstItem.w, firstItem.h, firstItem.d]) {
+            if (commonDims.some(d => Math.abs(d - cand) <= EPS_DIMENSION)) continue;
+            let isCommon = true;
+            for (let i = 1; i < itemsToPack.length; i++) {
+                const item = itemsToPack[i];
+                if (Math.abs(item.w - cand) > EPS_DIMENSION && Math.abs(item.h - cand) > EPS_DIMENSION && Math.abs(item.d - cand) > EPS_DIMENSION) {
+                    isCommon = false;
                     break;
                 }
             }
+            if (isCommon) commonDims.push(cand);
         }
 
-        if (!commonDim) return null;
+        if (!commonDims.length) return null;
 
-        // 2. 检查 Z 轴 (深度) 是否适合作为层级对齐轴线
-        const numLayers = Math.floor(this.binD / commonDim);
-        // shortcut: deep recursion is limited to 64 layers; the greedy solver handles larger layer counts.
-        if (numLayers < 1 || numLayers > 64) return null;
+        const sliceAxes = [
+            { axis: 'z', depth: this.binD, crossW: this.binW, crossH: this.binH, layerStability: checkStability },
+            { axis: 'x', depth: this.binW, crossW: this.binD, crossH: this.binH, layerStability: checkStability },
+            { axis: 'y', depth: this.binH, crossW: this.binW, crossH: this.binD, layerStability: false }
+        ];
 
-        const crossW = this.binW;
-        const crossH = this.binH;
+        for (const commonDim of commonDims) {
+            for (const cfg of sliceAxes) {
+                if (performance.now() > deadline) return null;
+                const numLayers = Math.floor(cfg.depth / commonDim);
+                // shortcut: deep recursion is limited to 64 layers; the greedy solver handles larger layer counts.
+                if (numLayers < 1 || numLayers > 64) continue;
 
-        // 3. 提取物品在 Z 轴公维对齐后的 2D 尺寸 (w2d, h2d) 及其 3D 旋转映射关系
+                const result = this._solveLayeredAxis(
+                    itemsToPack, commonDim, numLayers, cfg,
+                    checkStability, supportRatio, startPartition, endPartition, options, deadline
+                );
+                if (result) return result;
+            }
+        }
+
+        return null;
+    }
+
+    _solveLayeredAxis(itemsToPack, commonDim, numLayers, cfg, checkStability, supportRatio, startPartition, endPartition, options, deadline) {
+        const { axis, crossW, crossH, layerStability } = cfg;
+
+        // 提取物品在目标切片轴对齐后的 2D 尺寸与 3D 旋转映射关系
         const items2D = itemsToPack.map(item => {
             let w2d, h2d, rot3d_0, rot3d_2;
-            if (Math.abs(item.d - commonDim) <= EPS_DIMENSION) {
-                w2d = item.w;
-                h2d = item.h;
-                rot3d_0 = 0; // [w, h, d]
-                rot3d_2 = 2; // [h, w, d]
-            } else if (Math.abs(item.h - commonDim) <= EPS_DIMENSION) {
-                w2d = item.w;
-                h2d = item.d;
-                rot3d_0 = 1; // [w, d, h]
-                rot3d_2 = 4; // [d, w, h]
+            const matchD = Math.abs(item.d - commonDim) <= EPS_DIMENSION;
+            const matchH = Math.abs(item.h - commonDim) <= EPS_DIMENSION;
+
+            if (axis === 'z') {
+                if (matchD) {
+                    w2d = item.w; h2d = item.h; rot3d_0 = 0; rot3d_2 = 2;
+                } else if (matchH) {
+                    w2d = item.w; h2d = item.d; rot3d_0 = 1; rot3d_2 = 4;
+                } else {
+                    w2d = item.h; h2d = item.d; rot3d_0 = 3; rot3d_2 = 5;
+                }
+            } else if (axis === 'x') {
+                if (Math.abs(item.w - commonDim) <= EPS_DIMENSION) {
+                    w2d = item.d; h2d = item.h; rot3d_0 = 0; rot3d_2 = 1;
+                } else if (matchH) {
+                    w2d = item.d; h2d = item.w; rot3d_0 = 2; rot3d_2 = 3;
+                } else {
+                    w2d = item.h; h2d = item.w; rot3d_0 = 4; rot3d_2 = 5;
+                }
             } else {
-                w2d = item.h;
-                h2d = item.d;
-                rot3d_0 = 3; // [h, d, w]
-                rot3d_2 = 5; // [d, h, w]
+                // axis === 'y': 水平面铺装 (x = sol.x, z = sol.y, y = layerOffset)
+                if (matchH) {
+                    w2d = item.w; h2d = item.d; rot3d_0 = 0; rot3d_2 = 5;
+                } else if (matchD) {
+                    w2d = item.w; h2d = item.h; rot3d_0 = 1; rot3d_2 = 3;
+                } else {
+                    w2d = item.h; h2d = item.d; rot3d_0 = 2; rot3d_2 = 4;
+                }
             }
+
             return {
                 typeKey: `${item.w}|${item.h}|${item.d}`,
                 name: item.name,
@@ -1018,7 +1119,7 @@ class Packer {
             };
         });
 
-        // 4. 按完整规格分组。名称仅用于展示，不能作为几何类型键。
+        // 按完整几何规格分组
         const itemTypes = [];
         const typeMap = new Map();
         for (const item of items2D) {
@@ -1040,16 +1141,14 @@ class Packer {
             typeMap.get(key).qty++;
         }
 
-        // 5. 生成所有可能的分拆方案（按层面积差异与对称性排序）
         const candidates = this.getPartitions(itemTypes, numLayers, crossW, crossH);
         const partitions = options.explore ? Packer.shuffled(candidates, options.seed) : candidates;
         if (partitions.length === 0) return null;
 
-        // 限制索引在有效区间内
         const limitStart = Math.max(0, startPartition);
         const limitEnd = Math.min(partitions.length, endPartition);
+        const layerMemo = new Map();
 
-        // 6. 依次尝试指定区间内的分拆方案，为每层调用 2D 稳定回溯求解器
         for (let pIdx = limitStart; pIdx < limitEnd; pIdx++) {
             if (performance.now() > deadline) return null;
             const partition = partitions[pIdx];
@@ -1058,16 +1157,21 @@ class Packer {
 
             for (let layerIdx = 0; layerIdx < numLayers; layerIdx++) {
                 const layerQtyMap = partition[layerIdx];
+                const sigParts = [];
                 const layerItems = [];
                 for (const type of itemTypes) {
                     const qty = layerQtyMap[type.key] || 0;
+                    if (qty > 0) sigParts.push(`${type.key}:${qty}`);
                     for (let q = 0; q < qty; q++) {
                         layerItems.push(type);
                     }
                 }
-
-                // 2D 稳定回溯求解
-                const res = this.solve2D(crossW, crossH, layerItems, checkStability, supportRatio, deadline);
+                const layerSig = sigParts.join(';');
+                let res = layerMemo.get(layerSig);
+                if (!res) {
+                    res = this.solve2D(crossW, crossH, layerItems, layerStability, supportRatio, deadline);
+                    layerMemo.set(layerSig, res);
+                }
                 if (!res.success) {
                     allLayersSuccess = false;
                     break;
@@ -1076,23 +1180,31 @@ class Packer {
             }
 
             if (allLayersSuccess) {
-                // 成功拼合每层 2D 坐标为完整 3D 坐标
                 const placed3D = [];
-                // 为每个品类重设一个独立的可消费物品池，以分配唯一的 id
                 const typeItemPools = new Map();
                 for (const type of itemTypes) {
                     typeItemPools.set(type.key, [...type.originalItems]);
                 }
 
                 for (let layerIdx = 0; layerIdx < numLayers; layerIdx++) {
-                    const zOffset = layerIdx * commonDim;
+                    const layerOffset = layerIdx * commonDim;
                     const layerSol = layersSolutions[layerIdx];
                     for (const sol of layerSol) {
                         const original = typeItemPools.get(sol.typeKey).pop();
                         const it = new Item(original.id, original.name, original.w, original.h, original.d, original.color, original.weight);
-                        it.x = sol.x;
-                        it.y = sol.y;
-                        it.z = zOffset;
+                        if (axis === 'z') {
+                            it.x = sol.x;
+                            it.y = sol.y;
+                            it.z = layerOffset;
+                        } else if (axis === 'x') {
+                            it.x = layerOffset;
+                            it.y = sol.y;
+                            it.z = sol.x;
+                        } else {
+                            it.x = sol.x;
+                            it.y = layerOffset;
+                            it.z = sol.y;
+                        }
                         it.setRotation(sol.rotationType);
                         placed3D.push(it);
                     }
@@ -1198,18 +1310,22 @@ class Packer {
         return partitions.map(p => p.layers);
     }
 
-    // 辅助函数：2D 稳定回溯求解器
+    // 辅助函数：2D 稳定回溯求解器（含同类对称破缺剪枝与无字符串枢轴去重）
     solve2D(binW, binH, items, checkStability, supportRatio, deadline = performance.now() + 1500) {
         let solutions = [];
-        let placed = [];
-        let pool = [...items];
+        const placed = [];
+        const pool = [...items];
 
-        // backtrack 使用 pop()，这里刻意让小件优先。当前候选点生成策略在
-        // 49 件基准布局上依赖这一顺序；改变顺序前必须先扩充候选点与基准测试。
-        pool.sort((a, b) => (b.w2d * b.h2d) - (a.w2d * a.h2d));
+        // backtrack 使用 pop()，这里刻意让小件优先，且同规格连续排列以便对称破缺剪枝。
+        pool.sort((a, b) => (b.w2d * b.h2d) - (a.w2d * a.h2d) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+
+        const totalItemArea = pool.reduce((sum, it) => sum + it.w2d * it.h2d, 0);
+        if (totalItemArea > binW * binH + EPS_OVERLAP) {
+            return { success: false, solutions: [], nodesVisited: 0 };
+        }
 
         let nodesVisited = 0;
-        const maxNodes = 100000; // 调大上限以确保能够找到解
+        const maxNodes = 100000;
 
         const backtrack = () => {
             nodesVisited++;
@@ -1231,21 +1347,35 @@ class Packer {
 
             const item = pool.pop();
 
-            const pivots = [[0, 0]];
-            for (const p of placed) {
-                pivots.push([p.x + p.w, p.y]);
-                pivots.push([p.x, p.y + p.h]);
+            // 同规格对称破缺：若上一个放置的物体规格完全相同，约束后放物体枢轴不早于前者
+            let minSameY = -Infinity;
+            let minSameX = -Infinity;
+            if (placed.length > 0 && placed[placed.length - 1].typeKey === item.key) {
+                minSameY = placed[placed.length - 1].y;
+                minSameX = placed[placed.length - 1].x;
             }
 
-            const uniquePivots = [];
-            const seen = new Set();
-            for (const [px, py] of pivots) {
-                if (px >= binW || py >= binH) continue;
-                const key = `${px.toFixed(1)},${py.toFixed(1)}`;
-                if (!seen.has(key)) {
-                    seen.add(key);
-                    uniquePivots.push({ x: px, y: py });
+            const uniquePivots = [{ x: 0, y: 0 }];
+            const tryAddPivot = (px, py) => {
+                if (px >= binW - EPS_OVERLAP || py >= binH - EPS_OVERLAP) return;
+                if (py < minSameY - EPS_OVERLAP) return;
+                if (Math.abs(py - minSameY) <= EPS_OVERLAP && px < minSameX - EPS_OVERLAP) return;
+                for (let u = 0; u < uniquePivots.length; u++) {
+                    if (Math.abs(uniquePivots[u].x - px) < EPS_OVERLAP && Math.abs(uniquePivots[u].y - py) < EPS_OVERLAP) {
+                        return;
+                    }
                 }
+                uniquePivots.push({ x: px, y: py });
+            };
+
+            if (minSameY > EPS_OVERLAP || (Math.abs(minSameY) <= EPS_OVERLAP && minSameX > EPS_OVERLAP)) {
+                uniquePivots.length = 0;
+            }
+
+            for (let i = 0; i < placed.length; i++) {
+                const p = placed[i];
+                tryAddPivot(p.x + p.w, p.y);
+                tryAddPivot(p.x, p.y + p.h);
             }
 
             uniquePivots.sort((a, b) => (a.y !== b.y) ? a.y - b.y : a.x - b.x);
@@ -1259,8 +1389,9 @@ class Packer {
                 ];
 
             for (const r of rotations) {
-                for (const pivot of uniquePivots) {
-                    if (pivot.x + r.rw > binW || pivot.y + r.rh > binH) continue;
+                for (let pv = 0; pv < uniquePivots.length; pv++) {
+                    const pivot = uniquePivots[pv];
+                    if (pivot.x + r.rw > binW + EPS_OVERLAP || pivot.y + r.rh > binH + EPS_OVERLAP) continue;
 
                     // 碰撞冲突检查 (无分配对象，高性能)
                     if (Packer.checkCollision2D(pivot.x, pivot.y, r.rw, r.rh, placed, EPS_OVERLAP)) {
@@ -1270,7 +1401,8 @@ class Packer {
                     // 2D 支撑性校验
                     if (checkStability && pivot.y > 0) {
                         let supportedWidth = 0;
-                        for (const p of placed) {
+                        for (let i = 0; i < placed.length; i++) {
+                            const p = placed[i];
                             if (Math.abs((p.y + p.h) - pivot.y) < EPS_STABILITY) {
                                 const xOverlap = Math.max(0, Math.min(pivot.x + r.rw, p.x + p.w) - Math.max(pivot.x, p.x));
                                 supportedWidth += xOverlap;

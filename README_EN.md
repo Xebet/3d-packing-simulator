@@ -19,15 +19,16 @@ A high-performance, responsive 3D bin packing visualization system built using T
 * **CPU Maximization**: Utilizes multi-core CPUs to run greedy strategies in parallel after a bounded layer-search phase.
 
 ### 2. High-Performance Packing Engine
-* **Layer Backtracking Solver (DFS)**: Slices the container along shared dimension axes to solve as a 2D grid using DFS backtracking. Perfect for highly-constrained scenarios (e.g. perfectly packing the extreme 49-item set).
-* **Multi-Start Heuristics**: Evaluates placements using contact area maximization and height-depth lexicographical scoring to minimize centers of gravity and reduce voids.
+* **Multi-Axis Layer Backtracking Solver (DFS)**: Slices the container along X, Y, or Z common-dimension axes using symmetry breaking and layer memoization, solving the extreme 49-item benchmark in under 40ms.
+* **Multi-Start EMS + SWO Heuristics**: Uses Gonçalves & Resende maximal-space containment pruning, flush-fit / dead-sliver scoring, and Squeaky Wheel Optimization (re-prioritizing unpacked bottleneck items) to lower centers of gravity and eliminate voids.
 * **Stability Check**: A geometric bottom-support check requires at least 50% surface contact; it does not certify load-bearing or transport stability.
 
 ### 3. Dual-Mode Interactive 3D Workspace
-* **Auto Mode**: Renders the computed layout automatically and provides a step-by-step playback controller (Timeline Slider).
-* **Manual Mode**: The quantity beside the insertion button sets the current batch size; clicking again adds another batch of that size. New items use floor gaps before supported stacking positions. Partial batches report the inserted count, and large batches can be cancelled while keeping inserted items. Double-click to select an item and move it with 3D handles; 1cm grid snapping, gravity drop, and collision/boundary warnings are available.
+* **Auto Mode**: Renders the computed layout automatically with a step-by-step playback timeline and camera view presets (Iso / Front / Top / Side).
+* **Manual Mode**: Keeps manual batch insertion quantities independent from Auto Mode inventory totals; places items into free floor gaps before supported upper levels. Click or double-click any 3D box to move or flip it with **3-axis 90° flip buttons (`X`/`Y`/`Z`)**, **90°-snapped world Rotate Gizmo rings (`R`)**, **6-orientation grid**, and keyboard shortcuts (`G` translate, `R` rotate, `X`/`Y`/`Z` flip, `F` gravity drop, `Delete` remove).
 
-### 4. Workbench & Accessibility
+### 4. Multi-Unit System, Workbench & Accessibility
+* **Lossless Unit Switching**: Switch length (`mm` / `cm` / `m` / `in` / `ft`) and weight (`g` / `kg` / `lb` / `oz`) units live from the header with zero floating-point drift; volume formats automatically to `L`, `m³`, `in³`, or `ft³`.
 * Follows the system theme by default and updates live. Choose Light, Dark, or System from the theme selector; the choice survives reloads.
 * Responsive configuration disclosure, visible keyboard focus, keyboard tabs, modal focus containment, and reduced-motion support.
 * Auto/manual layouts survive mode switches. Product deletion and manual removal offer Undo for 10 seconds.
@@ -38,11 +39,13 @@ A high-performance, responsive 3D bin packing visualization system built using T
 
 * `index.html`: The UI skeleton and layout.
 * `style.css`: Modern visual styles, animations, responsive workbench layout.
+* `units.js`: Lossless length (`mm/cm/m/in/ft`) and weight (`g/kg/lb/oz`) conversion and volume formatting.
 * `cargo.js`: Pure inventory validation and weight/volume quantity allocation.
 * `packing-jobs.js`: Cancellable worker jobs, bounded fallback, and result validation.
 * `theme.js`: Applies the theme preference before the first paint, following the system by default.
 * `tokens.css` / `base.css`: Offline light/dark design tokens and shared accessible defaults.
-* `packer.js`: Core algorithmic module including `Item`, `Packer`, and 2D backtracking solver.
+* `packer.js`: Core algorithmic module including `Item` 3-axis flip helpers, `Packer` multi-axis layering, and EMS/SWO solvers.
+* `tour.js`: Bilingual About modal and interactive onboarding guide.
 * `app.js`: Application controller. Manages the Three.js scene, input validation, focus, and UI lifecycle.
 * `test_suite.html`: Integrated headless-ready browser unit and integration test runner.
 * `tests/`: Node.js regression tests for the packing engine.

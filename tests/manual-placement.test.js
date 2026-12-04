@@ -76,3 +76,45 @@ test('fractional dimensions and irregular existing positions do not create overl
         assert.equal(add(placed, [size, size, size], bin), null);
     }
 });
+
+test('3-axis 90-degree flips swap expected axes and remain involutions across all 6 rotations', () => {
+    const item = new Item('flip', 'FlipBox', 10, 20, 30);
+    for (let rot = 0; rot < 6; rot++) {
+        item.setRotation(rot);
+        const [rw, rh, rd] = [item.rw, item.rh, item.rd];
+
+        const rotX = item.getFlippedRotation('x');
+        assert.deepEqual(item.getRotatedDimensions(rotX), [rw, rd, rh]);
+        assert.equal(Item.getFlippedRotation(rotX, 'x'), rot);
+
+        const rotY = item.getFlippedRotation('y');
+        assert.deepEqual(item.getRotatedDimensions(rotY), [rd, rh, rw]);
+        assert.equal(Item.getFlippedRotation(rotY, 'y'), rot);
+
+        const rotZ = item.getFlippedRotation('z');
+        assert.deepEqual(item.getRotatedDimensions(rotZ), [rh, rw, rd]);
+        assert.equal(Item.getFlippedRotation(rotZ, 'z'), rot);
+    }
+});
+
+test('Item.findRotationForDimensions resolves exact rotated extents back to canonical rotationType', () => {
+    const item = new Item('match', 'MatchBox', 7, 11, 19);
+    for (let rot = 0; rot < 6; rot++) {
+        const [rw, rh, rd] = item.getRotatedDimensions(rot);
+        assert.equal(Item.findRotationForDimensions(item, rw, rh, rd), rot);
+    }
+});
+
+test('manual placement respects checkStability: false and finds left/right upper gaps', () => {
+    const base = new Item('base', 'Base', 2, 2, 4);
+    base.x = 6;
+    const floating = new Item('top', 'Top', 6, 2, 4);
+    const poseStrict = Packer.findManualPlacement(floating, [base], 10, 6, 4, { checkStability: true });
+    assert.deepEqual([poseStrict.x, poseStrict.y, poseStrict.z], [0, 0, 0]);
+
+    const floorBlocker = new Item('fb', 'FB', 10, 2, 4);
+    const partialSupport = new Item('ps', 'PS', 1, 1, 4);
+    partialSupport.y = 2;
+    const unsupported = Packer.findManualPlacement(new Item('u', 'U', 4, 2, 4), [floorBlocker, partialSupport], 10, 6, 4, { checkStability: false });
+    assert.ok(unsupported !== null && unsupported.y >= 2);
+});

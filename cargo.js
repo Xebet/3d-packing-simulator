@@ -3,6 +3,9 @@
 // Pure input and allocation rules shared by the UI and regression tests.
 const Cargo = {
     MAX_ITEMS: 1000,
+    MIN_BIN_CM: 5,
+    MIN_ITEM_CM: 0.01,
+    MAX_DIMENSION_CM: 2000,
     number(raw, min, max, integer = false) {
         if (typeof raw !== 'number' && typeof raw !== 'string') throw new RangeError('请输入有效数值');
         const value = typeof raw === 'string' && raw.trim() === '' ? NaN : Number(raw);
@@ -19,7 +22,7 @@ const Cargo = {
             ids.add(item.id);
             if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > 80) throw new RangeError('产品名称须为 1 到 80 个字符');
             if (!/^#[\da-f]{6}$/i.test(item.color)) throw new RangeError('产品颜色无效');
-            for (const axis of ['l', 'w', 'h']) this.number(item[axis], 0.01, 500);
+            for (const axis of ['l', 'w', 'h']) this.number(item[axis], this.MIN_ITEM_CM, this.MAX_DIMENSION_CM);
             this.number(item.weight, 0, 100000);
             this.number(item.qty, 0, this.MAX_ITEMS, true);
             this.number(item.ratio, 0, 100000, true);
@@ -31,7 +34,7 @@ const Cargo = {
     },
     allocate(inventory, { l, w, h, emptyWeight, maxWeight }) {
         this.validateInventory(inventory);
-        for (const value of [l, w, h]) this.number(value, 5, 500);
+        for (const value of [l, w, h]) this.number(value, this.MIN_BIN_CM, this.MAX_DIMENSION_CM);
         this.number(emptyWeight, 0, 100000);
         this.number(maxWeight, 0.01, 100000);
         if (emptyWeight >= maxWeight) throw new RangeError('承载上限必须大于箱子空重');

@@ -101,3 +101,35 @@ test('time-limited greedy search accounts for every item even when stopped', () 
     assert.equal(result.items.length + result.unpacked.length, 100);
     assert.equal(Packer.validatePackingResult(result.items, 10, 10, 10).valid, true);
 });
+
+test('layer backtracking supports X-axis and Y-axis common dimensions directly', () => {
+    const items49 = [];
+    for (let i = 0; i < 9; i++) items49.push(new Item(`A_${i}`, 'A', 16, 8, 29));
+    for (let i = 0; i < 24; i++) items49.push(new Item(`B_${i}`, 'B', 13, 6, 29));
+    for (let i = 0; i < 16; i++) items49.push(new Item(`C_${i}`, 'C', 6, 6, 29));
+
+    const xPacker = new Packer(60, 50, 40);
+    const xResult = xPacker.tryLayerBacktrackingPack(items49, true, 0.5);
+    assert.ok(xResult !== null && xResult.length === 49);
+    assert.equal(Packer.validatePackingResult(xResult, 60, 50, 40, true, 0.5).valid, true);
+
+    const flatItems = Array.from({ length: 8 }, (_, i) => new Item(`F_${i}`, 'Flat', 10, 5, 10));
+    const yPacker = new Packer(20, 10, 20);
+    const yResult = yPacker.tryLayerBacktrackingPack(flatItems, true, 0.5);
+    assert.ok(yResult !== null && yResult.length === 8);
+    assert.equal(Packer.validatePackingResult(yResult, 20, 10, 20, true, 0.5).valid, true);
+});
+
+test('49-item layered solve completes rapidly due to symmetry breaking and memoization', () => {
+    const items = [];
+    for (let i = 0; i < 9; i++) items.push(new Item(`A_${i}`, 'A', 16, 8, 29));
+    for (let i = 0; i < 24; i++) items.push(new Item(`B_${i}`, 'B', 13, 6, 29));
+    for (let i = 0; i < 16; i++) items.push(new Item(`C_${i}`, 'C', 6, 6, 29));
+
+    const start = performance.now();
+    const packer = new Packer(40, 50, 60);
+    packer.pack(items, { checkStability: true, supportRatio: 0.5 });
+    const elapsed = performance.now() - start;
+    assert.equal(packer.items.length, 49);
+    assert.ok(elapsed < 500, `Expected < 500ms, got ${elapsed.toFixed(1)}ms`);
+});

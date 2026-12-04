@@ -145,6 +145,31 @@ async function main() {
         assert.equal(await page.evaluate(() => placedItems.length), 1);
         console.log('PASS modes preserve layouts and removing support exposes instability');
 
+        await page.evaluate(() => selectPlacedItemById(placedItems[0].id));
+        const beforeFlip = await page.evaluate(() => [selectedPlacedItem.rw, selectedPlacedItem.rh, selectedPlacedItem.rd]);
+        await page.click('#btn-flip-y');
+        assert.deepEqual(await page.evaluate(() => [selectedPlacedItem.rw, selectedPlacedItem.rh, selectedPlacedItem.rd]), [beforeFlip[2], beforeFlip[1], beforeFlip[0]]);
+        await page.click('#btn-flip-y');
+        assert.deepEqual(await page.evaluate(() => [selectedPlacedItem.rw, selectedPlacedItem.rh, selectedPlacedItem.rd]), beforeFlip);
+        await page.click('#btn-flip-x');
+        assert.deepEqual(await page.evaluate(() => [selectedPlacedItem.rw, selectedPlacedItem.rh, selectedPlacedItem.rd]), [beforeFlip[0], beforeFlip[2], beforeFlip[1]]);
+        await page.click('#btn-flip-x');
+        await page.click('#gizmo-mode-rotate');
+        assert.equal(await page.evaluate(() => transformControls.mode), 'rotate');
+        await page.click('#gizmo-mode-translate');
+        assert.equal(await page.evaluate(() => transformControls.mode), 'translate');
+        console.log('PASS manual mode 3-axis 90-degree flips and rotate gizmo toggle');
+
+        await page.select('#length-unit-select', 'mm');
+        assert.equal(await page.$eval('#bin-l', el => el.value), '600');
+        await page.select('#length-unit-select', 'in');
+        await page.select('#length-unit-select', 'cm');
+        assert.equal(await page.$eval('#bin-l', el => el.value), '60');
+        await page.select('#weight-unit-select', 'g');
+        assert.equal(await page.$eval('#bin-empty-weight', el => el.value), '0');
+        await page.select('#weight-unit-select', 'kg');
+        console.log('PASS unit switching converts values losslessly without precision drift');
+
         await page.evaluate(() => showWarningModal('error', '安全检查', '<img src=x onerror=alert(1)>'));
         assert.equal(await page.$('#modal-body-text img'), null);
         await page.keyboard.press('Tab');
