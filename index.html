@@ -6,9 +6,9 @@
     <title>3D 智能装箱模拟器 & 交互式排布系统</title>
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src blob:; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
     <meta name="referrer" content="no-referrer">
-    <meta name="theme-color" content="#eef2f7">
-    <script src="./theme.js?v=3.1"></script>
-    <link rel="stylesheet" href="./style.css?v=3.1">
+    <meta name="theme-color" content="#e9edf0">
+    <script src="./theme.js?v=3.2"></script>
+    <link rel="stylesheet" href="./style.css?v=3.2">
     <meta name="description" content="免费离线 3D 智能装箱模拟器，支持多单位切换、多核并行计算、自动/手动三维翻转排布、Three.js 实时渲染与稳定性校验。">
     <meta name="keywords" content="3D装箱,bin packing,装箱模拟器,packing simulator,Three.js,Web Workers">
     <meta property="og:title" content="3D 智能装箱模拟器 & 交互式排布系统">
@@ -315,7 +315,7 @@
                             </div>
                             <div class="input-field">
                                 <label for="item-color">颜色</label>
-                                <input type="color" id="item-color" class="color-input" value="#2563eb">
+                                <input type="color" id="item-color" class="color-input" value="#2858a8">
                             </div>
                         </div>
 
@@ -405,7 +405,6 @@
                         <h2>装箱工作区</h2>
                         <p id="workspace-status" role="status">配置产品后开始计算，或切换手动排布</p>
                     </div>
-                    <span class="workspace-unit" id="workspace-unit-label">尺寸 cm / 重量 kg</span>
                 </div>
 
                 <div id="viewport-stats-header">
@@ -430,19 +429,23 @@
                     <button type="button" id="view-reset-camera" class="toolbar-btn" title="复位摄像机视角" aria-label="复位摄像机视角">
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
                     </button>
-                    <button type="button" id="view-preset-iso" class="view-preset-btn active" data-view="iso" aria-pressed="true">等轴</button>
-                    <button type="button" id="view-preset-front" class="view-preset-btn" data-view="front" aria-pressed="false">正视</button>
-                    <button type="button" id="view-preset-top" class="view-preset-btn" data-view="top" aria-pressed="false">俯视</button>
-                    <button type="button" id="view-preset-side" class="view-preset-btn" data-view="side" aria-pressed="false">侧视</button>
+                    <div class="segmented-control" role="group" aria-label="视角预设">
+                        <button type="button" id="view-preset-iso" class="view-preset-btn active" data-view="iso" aria-pressed="true">等轴</button>
+                        <button type="button" id="view-preset-front" class="view-preset-btn" data-view="front" aria-pressed="false">正视</button>
+                        <button type="button" id="view-preset-top" class="view-preset-btn" data-view="top" aria-pressed="false">俯视</button>
+                        <button type="button" id="view-preset-side" class="view-preset-btn" data-view="side" aria-pressed="false">侧视</button>
+                    </div>
                 </div>
 
                 <div class="toolbar-group">
-                    <button type="button" id="view-toggle-grid" class="toolbar-btn active" title="显示地面网格与坐标轴" aria-label="显示或隐藏地面网格与坐标轴" aria-pressed="true">
-                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3V3z"></path><path d="M21 9H3M21 15H3M12 3v18"></path></svg>
-                    </button>
-                    <button type="button" id="view-toggle-wireframe" class="toolbar-btn" title="容器纯线框模式切换" aria-label="切换容器纯线框模式" aria-pressed="false">
-                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
-                    </button>
+                    <div class="segmented-control segmented-icons" role="group" aria-label="视图显示选项">
+                        <button type="button" id="view-toggle-grid" class="toolbar-btn active" title="显示地面网格与坐标轴" aria-label="显示或隐藏地面网格与坐标轴" aria-pressed="true">
+                            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3V3z"></path><path d="M21 9H3M21 15H3M12 3v18"></path></svg>
+                        </button>
+                        <button type="button" id="view-toggle-wireframe" class="toolbar-btn" title="容器纯线框模式切换" aria-label="切换容器纯线框模式" aria-pressed="false">
+                            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
+                        </button>
+                    </div>
                     <div class="toolbar-opacity">
                         <span>外壳透明度</span>
                         <input type="range" id="view-opacity" aria-label="容器外壳透明度" min="0" max="100" value="20">
@@ -643,11 +646,11 @@
     </div>
 
     <!-- 按序载入本地算法库与应用控制器 -->
-    <script src="./units.js?v=3.1" defer></script>
-    <script src="./packer.js?v=3.1" defer></script>
-    <script src="./cargo.js?v=3.1" defer></script>
-    <script src="./packing-jobs.js?v=3.1" defer></script>
-    <script src="./tour.js?v=3.1" defer></script>
-    <script src="./app.js?v=3.1" defer></script>
+    <script src="./units.js?v=3.2" defer></script>
+    <script src="./packer.js?v=3.2" defer></script>
+    <script src="./cargo.js?v=3.2" defer></script>
+    <script src="./packing-jobs.js?v=3.2" defer></script>
+    <script src="./tour.js?v=3.2" defer></script>
+    <script src="./app.js?v=3.2" defer></script>
 </body>
 </html>

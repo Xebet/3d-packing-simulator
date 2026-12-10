@@ -36,9 +36,9 @@ const editorDraft = { l: 15, w: 10, h: 12, weight: 1.5 };
 
 // 预设产品清单 (尺寸单位 cm，重量单位 kg)
 let inventory = [
-    { id: 'preset_1', name: '产品A', l: 29, w: 16, h: 8, qty: 9, manualQty: 1, color: '#6366f1', weight: 0.65, ratio: 0, minQty: 0 },
-    { id: 'preset_2', name: '产品B', l: 29, w: 13, h: 6, qty: 24, manualQty: 1, color: '#06b6d4', weight: 0.37, ratio: 0, minQty: 0 },
-    { id: 'preset_3', name: '产品C', l: 29, w: 6, h: 6, qty: 12, manualQty: 1, color: '#10b981', weight: 0.19, ratio: 0, minQty: 0 }
+    { id: 'preset_1', name: '产品A', l: 29, w: 16, h: 8, qty: 9, manualQty: 1, color: '#2858a8', weight: 0.65, ratio: 0, minQty: 0 },
+    { id: 'preset_2', name: '产品B', l: 29, w: 13, h: 6, qty: 24, manualQty: 1, color: '#d96b27', weight: 0.37, ratio: 0, minQty: 0 },
+    { id: 'preset_3', name: '产品C', l: 29, w: 6, h: 6, qty: 12, manualQty: 1, color: '#1f8a70', weight: 0.19, ratio: 0, minQty: 0 }
 ];
 
 let placedItems = [];
@@ -676,13 +676,16 @@ function renderInventoryUI() {
                     <span class="item-name" title="${name}">${name}</span>
                     <span class="item-dims">${dimsText} · ${weightText}</span>
                 </div>
+                <button type="button" class="delete-item-btn" data-index="${index}" aria-label="删除产品 ${name}" title="删除 ${name}">
+                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
+                </button>
             </div>
             <div class="item-rules">
-                <label class="rule-chip">
+                <label class="rule-field">
                     <span>配比</span>
                     <input type="number" class="meta-num-input ratio-input" data-index="${index}" value="${item.ratio}" min="0" max="100000" step="1" inputmode="numeric" aria-label="${name} 装箱配比">
                 </label>
-                <label class="rule-chip">
+                <label class="rule-field">
                     <span>最少</span>
                     <input type="number" class="meta-num-input min-qty-input" data-index="${index}" value="${item.minQty}" min="0" max="${MAX_INVENTORY_QTY}" step="1" inputmode="numeric" aria-label="${name} 最少数量">
                 </label>
@@ -694,9 +697,6 @@ function renderInventoryUI() {
                     <button type="button" class="qty-btn inc-btn" data-index="${index}" aria-label="增加 ${name} 数量">+</button>
                 </div>
                 ${activeMode === 'manual' ? `<button type="button" class="btn btn-secondary place-one-btn" data-index="${index}" ${qtyVal === 0 ? 'disabled' : ''}>放入${qtyVal}件</button>` : ''}
-                <button type="button" class="delete-item-btn" data-index="${index}" aria-label="删除产品 ${name}">
-                    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
-                </button>
             </div>`;
         list.appendChild(row);
     });

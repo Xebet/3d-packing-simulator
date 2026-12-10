@@ -34,14 +34,14 @@
             element: '#auto-panel',
             titleZh: '3. 智能计算与多方案对比',
             titleEn: '3. Smart Solver & Alternatives',
-            descZh: '可勾选重力支撑校验 (≥ 50%) 与大件优先，一键计算配载数量或执行智能装箱，完成后可点击“换一种装箱方式”对比不同方案并随时恢复最佳方案。',
+            descZh: '可勾选重力支撑校验 (≥ 50%) 与大件优先，一键计算配载数量或执行智能装箱，完成后可点击“换一种方案”对比不同方案并随时恢复最佳方案。',
             descEn: 'Toggle 50% support checks and big-first priority, allocate quantities automatically, run the solver, explore alternative layouts, or restore the best layout.'
         },
         {
             element: '#tour-box-config',
             titleZh: '4. 产品清单管理',
             titleEn: '4. Cargo Inventory',
-            descZh: '展开“添加产品规格”可录入产品尺寸、颜色、单重、配比与最少数量；清单支持直接修改数量、删除后 10 秒内撤销，以及在手动模式下一键放入指定件数。',
+            descZh: '展开“添加产品规格”可录入产品尺寸、颜色、单重、配比与最少数量；每张产品卡片均支持直接修改配比、最少数量与件数，删除后 10 秒内可撤销，手动模式下可一键放入指定件数。',
             descEn: 'Expand the product editor to add new SKUs. Adjust quantities inline, undo accidental deletions within 10s, or insert batches directly in Manual Mode.'
         },
         {

@@ -8,15 +8,18 @@
   --space-lg: 20px;
   --space-xl: 32px;
 
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 0.9375rem;
-  --text-title: 1rem;
-  --text-section: 1.125rem;
-  --text-display: 1.375rem;
+  /* 严格 3 档正文阶梯（桌面工作台全局最低 13px） */
+  --text-sm: 0.8125rem;
+  --text-body: 0.875rem;
+  --text-heading: 1.125rem;
+  --text-xs: var(--text-sm);
+  --text-md: var(--text-body);
+  --text-title: var(--text-heading);
+  --text-section: var(--text-heading);
+  --text-display: var(--text-heading);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-micro: 140ms;
+  --dur-micro: 150ms;
   --dur-short: 220ms;
 
   --z-base: 1;
@@ -25,21 +28,22 @@
   --z-modal: 400;
   --z-tooltip: 600;
 
-  --color-paper: #0b1017;
-  --color-paper-2: #121923;
-  --color-paper-3: #192230;
-  --color-ink: #f1f5f9;
-  --color-ink-2: #cbd5e1;
-  --color-muted: #94a3b8;
-  --color-rule: #232f42;
-  --color-rule-2: #3b4b63;
-  --input-border: #334155;
+  /* Dark：阳极氧化碳墨 CAD 工作台 + 海事石油青 */
+  --color-paper: #0b0f14;
+  --color-paper-2: #11171f;
+  --color-paper-3: #18212c;
+  --color-ink: #eef2f6;
+  --color-ink-2: #c2cdd8;
+  --color-muted: #8b9bab;
+  --color-rule: #222e3c;
+  --color-rule-2: #364659;
+  --input-border: #2c3a4b;
 
-  --color-accent: #3b82f6;
-  --color-accent-hover: #2563eb;
-  --color-accent-ink: #ffffff;
-  --color-accent-soft: rgba(59, 130, 246, 0.16);
-  --color-focus: #60a5fa;
+  --color-accent: #22c5b6;
+  --color-accent-hover: #2dd4c5;
+  --color-accent-ink: #051c1a;
+  --color-accent-soft: rgba(34, 197, 182, 0.14);
+  --color-focus: #2dd4c5;
 
   --color-cool: #38bdf8;
   --color-cool-soft: rgba(56, 189, 248, 0.14);
@@ -51,11 +55,11 @@
   --color-error: var(--color-bad);
   --color-success: var(--color-ok);
 
-  --font-display: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: "Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Hiragino Sans GB", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   --font-body: var(--font-display);
   --radius-card: 10px;
   --radius-pill: 7px;
-  --tracking-display: -0.02em;
+  --tracking-display: -0.025em;
   --display-weight: 600;
 
   --bg-color: var(--color-paper);
@@ -71,34 +75,35 @@
   --warning: var(--color-warning);
   --modal-list-bg: var(--color-paper-3);
 
-  --scene-background: #0d131c;
-  --scene-edge: #60a5fa;
-  --scene-grid: #1e293b;
-  --scene-grid-major: #475569;
-  --scene-shell: #334155;
-  --overlay-scrim: rgba(7, 11, 18, 0.78);
-  --hud-bg: rgba(18, 25, 35, 0.9);
-  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.36);
-  --chevron-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2394a3b8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --scene-background: #0c1117;
+  --scene-edge: #22c5b6;
+  --scene-grid: #1b2530;
+  --scene-grid-major: #44566a;
+  --scene-shell: #2c3b4c;
+  --overlay-scrim: rgba(7, 11, 16, 0.78);
+  --hud-bg: rgba(17, 23, 31, 0.9);
+  --shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --chevron-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b9bab' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 }
 
 .light-theme {
   color-scheme: light;
-  --color-paper: #f3f6fa;
-  --color-paper-2: #ffffff;
-  --color-paper-3: #edf1f7;
-  --color-ink: #0f172a;
-  --color-ink-2: #334155;
-  --color-muted: #526277;
-  --color-rule: #dbe2ee;
-  --color-rule-2: #94a3b8;
-  --input-border: #cbd5e1;
+  /* Light：冷调建筑石白制图纸 + 深海事石油青 */
+  --color-paper: #eef0f1;
+  --color-paper-2: #fafbfc;
+  --color-paper-3: #e6eaee;
+  --color-ink: #0d151c;
+  --color-ink-2: #2c3a47;
+  --color-muted: #556575;
+  --color-rule: #d5dce2;
+  --color-rule-2: #b4c0cb;
+  --input-border: #c4cfd9;
 
-  --color-accent: #2563eb;
-  --color-accent-hover: #1d4ed8;
+  --color-accent: #0c6b64;
+  --color-accent-hover: #095550;
   --color-accent-ink: #ffffff;
-  --color-accent-soft: #eff6ff;
-  --color-focus: #2563eb;
+  --color-accent-soft: rgba(12, 107, 100, 0.10);
+  --color-focus: #0c6b64;
 
   --color-cool: #0284c7;
   --color-cool-soft: #e0f2fe;
@@ -110,15 +115,15 @@
   --color-error: var(--color-bad);
   --color-success: var(--color-ok);
 
-  --scene-background: #eef2f7;
-  --scene-edge: #2563eb;
-  --scene-grid: #dce4ee;
-  --scene-grid-major: #94a3b8;
-  --scene-shell: #cbd5e1;
-  --overlay-scrim: rgba(15, 23, 42, 0.45);
-  --hud-bg: rgba(255, 255, 255, 0.92);
-  --shadow-elevated: 0 8px 24px rgba(15, 23, 42, 0.12);
-  --chevron-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23475569' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  --scene-background: #e9edf0;
+  --scene-edge: #0c6b64;
+  --scene-grid: #d4dce2;
+  --scene-grid-major: #8a99a8;
+  --scene-shell: #b9c5cf;
+  --overlay-scrim: rgba(13, 21, 28, 0.45);
+  --hud-bg: rgba(250, 251, 252, 0.92);
+  --shadow-elevated: 0 10px 28px rgba(13, 21, 28, 0.12);
+  --chevron-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%234b5c6b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 
   --bg-color: var(--color-paper);
   --panel-bg: var(--color-paper-2);
